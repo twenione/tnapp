@@ -1,16 +1,15 @@
 package com.trailnav.app
 
 import android.content.Context
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import java.util.Locale
 
 internal class RouteListAdapter(
@@ -31,21 +30,15 @@ internal class RouteListAdapter(
         val route = getItem(position)
         val readable = RouteCatalog.isReadable(context, route)
         val selected = isSelectedRoute(route, selectedUri)
-        holder.indicator.text = if (selected) "●" else "○"
-        holder.indicator.setTextColor(if (selected) SELECTED_GREEN else Color.DKGRAY)
+        holder.indicator.setImageResource(if (selected) R.drawable.ic_select_on else R.drawable.ic_select_off)
         holder.title.text = route.displayName
-        holder.title.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
         holder.title.maxLines = 1
         holder.title.ellipsize = TextUtils.TruncateAt.END
         holder.length.text = String.format(Locale.US, "%.1f km", route.lengthMeters / 1_000.0)
         holder.unreadable.visibility = if (readable) View.GONE else View.VISIBLE
         holder.unreadable.text = context.getString(R.string.route_row_unreadable)
         holder.menu.contentDescription = context.getString(R.string.route_row_actions_description, route.displayName)
-        row.background = GradientDrawable().apply {
-            cornerRadius = dp(8f).toFloat()
-            setColor(if (selected) SELECTED_BACKGROUND else Color.TRANSPARENT)
-            setStroke(dp(2f), if (selected) SELECTED_GREEN else Color.TRANSPARENT)
-        }
+        row.background = UiKit.cardBackground(context, selected)
         row.contentDescription = listOfNotNull(
             route.displayName,
             holder.length.text.toString(),
@@ -57,19 +50,16 @@ internal class RouteListAdapter(
     }
 
     private fun createRow(): LinearLayout {
-        val indicator = TextView(context).apply {
-            textSize = 22f
-            gravity = Gravity.CENTER
-            minWidth = dp(36f)
+        val indicator = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = null
         }
-        val title = TextView(context).apply { textSize = 18f }
+        val title = TextView(context).apply { UiKit.applyText(this, UiKit.TextRole.LIST_NAME) }
         val length = TextView(context).apply {
-            textSize = 14f
-            setTextColor(Color.DKGRAY)
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
         }
         val unreadable = TextView(context).apply {
-            textSize = 14f
-            setTextColor(0xffb71c1c.toInt())
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_danger_text)
             setPadding(dp(8f), 0, 0, 0)
         }
         val details = LinearLayout(context).apply {
@@ -83,12 +73,12 @@ internal class RouteListAdapter(
             addView(title, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(details, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        val menu = TextView(context).apply {
-            text = "⋮"
-            textSize = 24f
-            gravity = Gravity.CENTER
-            minWidth = dp(48f)
-            minHeight = dp(48f)
+        val menu = ImageView(context).apply {
+            setImageResource(R.drawable.ic_more_vert)
+            imageTintList = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(context, R.color.tn_text),
+            )
+            scaleType = ImageView.ScaleType.CENTER
             isClickable = true
             isFocusable = true
         }
@@ -97,7 +87,7 @@ internal class RouteListAdapter(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
             minimumHeight = dp(64f)
-            addView(indicator, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT))
+            addView(indicator, LinearLayout.LayoutParams(dp(32f), dp(48f)))
             addView(textColumn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(menu, LinearLayout.LayoutParams(dp(48f), dp(48f)))
             tag = RowHolder(indicator, title, length, unreadable, menu)
@@ -107,17 +97,12 @@ internal class RouteListAdapter(
     private fun dp(value: Float): Int = (value * context.resources.displayMetrics.density).toInt()
 
     private data class RowHolder(
-        val indicator: TextView,
+        val indicator: ImageView,
         val title: TextView,
         val length: TextView,
         val unreadable: TextView,
-        val menu: TextView,
+        val menu: ImageView,
     )
-
-    private companion object {
-        val SELECTED_GREEN = 0xff1f6b45.toInt()
-        val SELECTED_BACKGROUND = 0xffedf6f0.toInt()
-    }
 }
 
 internal fun isSelectedRoute(route: SavedRoute, selectedUri: String?): Boolean = route.uri == selectedUri

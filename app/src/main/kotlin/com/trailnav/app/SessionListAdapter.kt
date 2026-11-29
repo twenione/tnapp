@@ -1,8 +1,6 @@
 package com.trailnav.app
 
 import android.content.Context
-import android.graphics.Color
-import android.graphics.Typeface
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -28,14 +26,13 @@ internal class SessionListAdapter(
             setPadding(dp(16), dp(10), dp(16), dp(10))
             minimumHeight = dp(76)
             addView(TextView(context).apply {
-                textSize = 17f
-                setTypeface(typeface, Typeface.BOLD)
+                UiKit.applyText(this, UiKit.TextRole.LIST_NAME)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             })
-            addView(TextView(context).apply { textSize = 17f })
-            addView(TextView(context).apply { textSize = 14f })
-            addView(TextView(context).apply { textSize = 14f })
+            addView(TextView(context).apply { UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text_sub) })
+            addView(TextView(context).apply { UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub) })
+            addView(TextView(context).apply { UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub) })
         }
         val session = getItem(position)
         val routeName = when (val route = resolveSessionRoute(session.routeHash, routes)) {
@@ -57,8 +54,13 @@ internal class SessionListAdapter(
         } else {
             context.getString(R.string.session_missing_termination)
         }
-        status.setTextColor(if (session.normalTermination) Color.DKGRAY else 0xffb71c1c.toInt())
-        row.setBackgroundColor(if (selected) 0xffdcedc8.toInt() else Color.TRANSPARENT)
+        status.setTextColor(
+            androidx.core.content.ContextCompat.getColor(
+                context,
+                if (session.normalTermination) R.color.tn_text_sub else R.color.tn_danger_text,
+            ),
+        )
+        row.background = UiKit.cardBackground(context, selected)
         val accessibleRouteName = if (selected) {
             context.getString(R.string.item_selected, routeName)
         } else {

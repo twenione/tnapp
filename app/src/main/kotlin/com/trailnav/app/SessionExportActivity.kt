@@ -1,7 +1,7 @@
 package com.trailnav.app
 
-import android.app.Activity
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.Button
@@ -29,17 +29,22 @@ class SessionExportActivity : AppCompatActivity() {
         SessionExportCatalog.cleanupExports(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setPadding(dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), dp(16), dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), dp(16))
         }
         val title = TextView(this).apply {
             text = getString(R.string.main_export_sessions)
-            textSize = 22f
+            UiKit.applyText(this, UiKit.TextRole.SCREEN_TITLE)
         }
-        status = TextView(this).apply { text = getString(R.string.export_sessions_prompt) }
+        status = TextView(this).apply {
+            text = getString(R.string.export_sessions_prompt)
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
+        }
         adapter = SessionListAdapter(this, sessions, routes) { id -> id in selectedIds }
         val list = ListView(this).apply {
             adapter = this@SessionExportActivity.adapter
             choiceMode = ListView.CHOICE_MODE_MULTIPLE
+            divider = ColorDrawable(0)
+            dividerHeight = UiKit.dp(this@SessionExportActivity, UiMetrics.GAP_DP)
             setOnItemClickListener { _, _, position, _ ->
                 val id = adapter.getItemId(position)
                 if (!selectedIds.add(id)) selectedIds.remove(id)
@@ -49,6 +54,7 @@ class SessionExportActivity : AppCompatActivity() {
         }
         shareButton = Button(this).apply {
             text = getString(R.string.export_sessions_share)
+            UiKit.styleButton(this, UiKit.ButtonStyle.PRIMARY, UiMetrics.ButtonSize.LARGE)
             isEnabled = false
             setOnClickListener { confirmAndShare() }
         }
@@ -61,7 +67,12 @@ class SessionExportActivity : AppCompatActivity() {
             val safeInsets = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            view.setPadding(dp(16), dp(16) + safeInsets.top, dp(16), dp(16) + safeInsets.bottom)
+            view.setPadding(
+                dp(UiMetrics.SCREEN_SIDE_MARGIN_DP),
+                dp(16) + safeInsets.top,
+                dp(UiMetrics.SCREEN_SIDE_MARGIN_DP),
+                dp(16) + safeInsets.bottom,
+            )
             insets
         }
         ViewCompat.requestApplyInsets(root)

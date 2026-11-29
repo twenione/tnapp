@@ -1,8 +1,6 @@
 package com.trailnav.app
 
 import android.content.Context
-import android.graphics.Color
-import android.graphics.Typeface
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -39,9 +37,7 @@ internal class OnRouteVoiceControls(
             val selected = VoiceSelectionUi.intervalSelected(selectedSeconds, seconds)
             val label = button.text.toString().removePrefix("✓ ")
             button.text = if (selected) "✓ $label" else label
-            button.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-            button.setBackgroundColor(if (selected) 0xff2962ff.toInt() else Color.TRANSPARENT)
-            button.setTextColor(if (selected) Color.WHITE else Color.DKGRAY)
+            UiKit.styleChip(button, selected)
             button.contentDescription = if (selected) view.context.getString(R.string.item_selected, label) else label
         }
     }
