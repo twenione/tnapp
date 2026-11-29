@@ -89,6 +89,12 @@ class MainActivity : AppCompatActivity() {
             checkLocationSettings()
         } else {
             finishStartFlow(getString(R.string.main_location_permission_needed))
+            NavigationPreferences.savePermissionAsked(this, NavigationPreferences.PermissionKind.LOCATION)
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+            ) {
+                startActivity(Intent(this, FirstRunActivity::class.java))
+            }
         }
     }
 
@@ -279,6 +285,13 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(root)
         restoreUiState(savedInstanceState)
         restoreRouteCatalog()
+        if (savedInstanceState == null && shouldShowFirstRun(
+                firstRunDone = NavigationPreferences.firstRunDone(this),
+                serviceState = NavigationPreferences.state(this),
+            )
+        ) {
+            startActivity(Intent(this, FirstRunActivity::class.java))
+        }
     }
 
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density).roundToInt()
@@ -836,6 +849,15 @@ class MainActivity : AppCompatActivity() {
             setPadding((8 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt())
             setOnClickListener {
                 startActivity(Intent(this@MainActivity, SessionExportActivity::class.java))
+            }
+        })
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_open_first_run)
+            minHeight = dp(48f)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((8 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt())
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, FirstRunActivity::class.java))
             }
         })
         content.addView(TextView(this).apply {
