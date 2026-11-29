@@ -13,6 +13,7 @@ internal enum class GuideStatusKind {
     DIRECTION_CONFIRMING,
     OFF_ROUTE,
     ON_ROUTE,
+    ARRIVED,
 }
 
 internal enum class NotificationActionKind {
@@ -27,6 +28,9 @@ internal data class GuideStatusValues(
     val startupPending: Boolean = false,
     val waitingDistanceMeters: Double? = null,
     val returnAvailable: Boolean = false,
+    val arrived: Boolean = false,
+    val arrivedAtStart: Boolean = false,
+    val elapsedMillis: Long? = null,
 )
 
 internal data class GuideText(
@@ -43,9 +47,21 @@ internal data class GuideStatusPresentation(
     val remaining: GuideText? = null,
     val auxiliary: GuideText? = null,
     val returnPrompt: GuideText? = null,
+    val nextTurnValue: GuideText? = null,
+    val nextTurnSide: RibbonTurnSide? = null,
+    val offRouteValue: GuideText? = null,
+    val remainingSubject: GuideText? = null,
+    val remainingDistance: GuideText? = null,
+    val remainingEta: GuideText? = null,
+    val waitingDistance: GuideText? = null,
+    val arrivedAtStart: Boolean = false,
+    val arrivedElapsed: GuideText? = null,
 ) {
     val notificationContent: GuideText
-        get() = returnPrompt ?: remaining ?: requireNotNull(auxiliary)
+        get() = when (kind) {
+            GuideStatusKind.ARRIVED -> GuideText(R.string.guide_arrived_notification_content)
+            else -> returnPrompt ?: remaining ?: requireNotNull(auxiliary)
+        }
 }
 
 internal data class PeriodicToneSelection(
@@ -60,11 +76,23 @@ internal object GuideStatusText {
     fun present(values: GuideStatusValues): GuideStatusPresentation {
         val state = values.ribbon
         val kind = when {
+            values.arrived -> GuideStatusKind.ARRIVED
             values.waiting -> GuideStatusKind.WAITING
             values.startupPending || state == null || state.direction == ProgressDirection.UNKNOWN ->
                 GuideStatusKind.DIRECTION_CONFIRMING
             state.offRoute -> GuideStatusKind.OFF_ROUTE
             else -> GuideStatusKind.ON_ROUTE
+        }
+
+        if (kind == GuideStatusKind.ARRIVED) {
+            return GuideStatusPresentation(
+                kind = kind,
+                summary = GuideText(
+                    if (values.arrivedAtStart) R.string.guide_arrived_at_start else R.string.guide_arrived,
+                ),
+                arrivedAtStart = values.arrivedAtStart,
+                arrivedElapsed = values.elapsedMillis?.let(::formatElapsed),
+            )
         }
 
         if (kind == GuideStatusKind.WAITING) {
@@ -77,6 +105,7 @@ internal object GuideStatusText {
                     GuideText(R.string.guide_status_waiting_distance, listOf(formatDistance(distance)))
                 },
                 auxiliary = GuideText(R.string.guide_waiting_hint),
+                waitingDistance = distance?.let(::formatDistance),
             )
         }
         if (kind == GuideStatusKind.DIRECTION_CONFIRMING) {
@@ -97,7 +126,7 @@ internal object GuideStatusText {
                 null -> null
             },
         )
-        val remaining = remainingLine(ribbon)
+        val remaining = remainingParts(ribbon)
         if (kind == GuideStatusKind.OFF_ROUTE) {
             val distance = ribbon.perpendicularDistanceMeters.roundToInt()
             return GuideStatusPresentation(
@@ -105,8 +134,12 @@ internal object GuideStatusText {
                 summary = GuideText(R.string.guide_status_off_route, listOf(distance)),
                 directionLabel = directionLabel,
                 offRouteDistance = GuideText(R.string.guide_off_route_distance, listOf(distance)),
-                remaining = remaining,
+                remaining = remaining.line,
                 returnPrompt = if (values.returnAvailable) GuideText(R.string.guide_status_return_prompt) else null,
+                offRouteValue = GuideText(R.string.guide_off_route_value, listOf(distance)),
+                remainingSubject = remaining.subjectText,
+                remainingDistance = remaining.distance,
+                remainingEta = remaining.eta,
             )
         }
 
@@ -135,7 +168,17 @@ internal object GuideStatusText {
                     ),
                 )
             },
-            remaining = remaining,
+            remaining = remaining.line,
+            nextTurnValue = turn?.let {
+                GuideText(
+                    R.string.guide_next_turn_value,
+                    listOf(formatDistance(it.distanceMeters), directionResource(it.side)),
+                )
+            },
+            nextTurnSide = turn?.side,
+            remainingSubject = remaining.subjectText,
+            remainingDistance = remaining.distance,
+            remainingEta = remaining.eta,
         )
     }
 
@@ -164,7 +207,10 @@ internal object GuideStatusText {
         content: String,
         previousReturnAction: Boolean = false,
         returnAction: Boolean = false,
-    ): Boolean = previousTitle != title || previousContent != content || previousReturnAction != returnAction
+        previousStatusKind: GuideStatusKind? = null,
+        statusKind: GuideStatusKind? = null,
+    ): Boolean = previousTitle != title || previousContent != content ||
+        previousReturnAction != returnAction || previousStatusKind != statusKind
 
     fun notificationActionKinds(returnAvailable: Boolean, imuEnabled: Boolean): List<NotificationActionKind> = buildList {
         add(NotificationActionKind.ON_DEMAND)
@@ -201,7 +247,7 @@ internal object GuideStatusText {
         }
     }
 
-    private fun remainingLine(ribbon: RouteRibbonState): GuideText {
+    private fun remainingParts(ribbon: RouteRibbonState): RemainingParts {
         val subject = when {
             ribbon.targetKind != null -> {
                 val kind = ribbon.targetLabelKind ?: when (ribbon.targetKind) {
@@ -216,11 +262,11 @@ internal object GuideStatusText {
         val distance = formatDistance(ribbon.targetRemainingMeters ?: ribbon.remainingDistanceMeters)
         val seconds = ribbon.targetRemainingSeconds
         val eta = formatEta(seconds)
-        return if (eta == null) {
-            GuideText(R.string.guide_remaining_distance, listOf(subject, distance))
-        } else {
-            GuideText(R.string.guide_remaining_distance_eta, listOf(subject, distance, eta))
-        }
+        return RemainingParts(
+            subject = subject,
+            distance = distance,
+            eta = eta,
+        )
     }
 
     private fun formatEta(seconds: Double?): GuideText? {
@@ -239,6 +285,34 @@ internal object GuideStatusText {
         }
     }
 
+    private fun formatElapsed(milliseconds: Long): GuideText {
+        if (milliseconds < 60_000L) return GuideText(R.string.guide_eta_under_minute)
+        val roundedMinutes = (milliseconds / 60_000.0 + 0.5).toInt().coerceAtLeast(1)
+        val hours = roundedMinutes / 60
+        val remainder = roundedMinutes % 60
+        return when {
+            hours <= 0 -> GuideText(R.string.guide_eta_minutes, listOf(roundedMinutes))
+            remainder == 0 -> GuideText(R.string.guide_eta_hours, listOf(hours))
+            else -> GuideText(R.string.guide_eta_hours_minutes, listOf(hours, remainder))
+        }
+    }
+
+    private data class RemainingParts(
+        val subject: String,
+        val distance: GuideText,
+        val eta: GuideText?,
+    ) {
+        val line: GuideText
+            get() = if (eta == null) {
+                GuideText(R.string.guide_remaining_distance, listOf(subject, distance))
+            } else {
+                GuideText(R.string.guide_remaining_distance_eta, listOf(subject, distance, eta))
+            }
+
+        val subjectText: GuideText
+            get() = GuideText(R.string.guide_remaining_subject, listOf(subject))
+    }
+
     private fun directionResource(side: RibbonTurnSide): GuideText = when (side) {
         RibbonTurnSide.LEFT -> GuideText(R.string.guide_direction_left)
         RibbonTurnSide.RIGHT -> GuideText(R.string.guide_direction_right)
@@ -246,6 +320,9 @@ internal object GuideStatusText {
 
     private val TONE_INTERVALS = setOf(60L, 180L, 300L, 600L)
 }
+
+internal fun arrivalElapsedMillis(sessionStart: Long?, arrivalTimestamp: Long): Long? =
+    sessionStart?.let { start -> (arrivalTimestamp - start).coerceAtLeast(0L) }
 
 internal fun shouldAcceptReturnRequest(lastAcceptedAtMillis: Long?, nowMillis: Long): Boolean =
     lastAcceptedAtMillis == null ||

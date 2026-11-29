@@ -51,10 +51,12 @@ internal object RouteProgressCalculator {
 }
 
 internal fun progressWalkedText(progress: RouteProgressState): GuideText {
-    val walked = (progress.progressMeters - progress.startMeters).coerceAtLeast(0.0)
     val percent = (progress.progressMeters / progress.totalMeters * 100.0).roundToInt().coerceIn(0, 100)
     return GuideText(
         R.string.guide_progress_walked,
-        listOf(GuideStatusText.formatDistance(walked), percent),
+        listOf(GuideStatusText.formatDistance(walkedMeters(progress)), percent),
     )
 }
+
+internal fun walkedMeters(progress: RouteProgressState): Double =
+    (progress.progressMeters - progress.startMeters).coerceAtLeast(0.0)
