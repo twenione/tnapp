@@ -2,28 +2,29 @@ package com.trailnav.app
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
 
 internal class RouteProgressBarView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
 ) : View(context, attrs) {
-    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(100, 190, 205, 215) }
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        strokeWidth = dp(1.5f)
-    }
+    private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
         textAlign = Paint.Align.LEFT
     }
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dotOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dotInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var progress: RouteProgressState? = null
+
+    init {
+        minimumHeight = dp(58f).roundToInt()
+    }
 
     fun updateProgress(value: RouteProgressState?) {
         progress = value
@@ -42,62 +43,123 @@ internal class RouteProgressBarView @JvmOverloads constructor(
         val right = width - paddingRight.toFloat() - dp(12f)
         if (right <= left) return
         val widthPx = right - left
-        val barTop = paddingTop.toFloat() + dp(8f)
-        val barBottom = barTop + dp(12f)
         val total = current.totalMeters
         if (!total.isFinite() || total <= 0.0) return
 
         val startX = left + (current.startMeters / total).toFloat() * widthPx
         val progressX = left + (current.progressMeters / total).toFloat() * widthPx
-        val radius = dp(7f)
-        val corner = dp(6f)
+        val barTop = paddingTop.toFloat() + dp(10f)
+        val barBottom = barTop + dp(8f)
+        val corner = dp(4f)
+        trackPaint.color = token(R.color.tn_ribbon_box)
+        fillPaint.color = token(R.color.tn_primary)
         canvas.drawRoundRect(left, barTop, right, barBottom, corner, corner, trackPaint)
-        fillPaint.color = GuideActivity.ROUTE_ON_COLOR
         if (progressX > startX) {
             canvas.drawRoundRect(startX, barTop, progressX, barBottom, corner, corner, fillPaint)
         }
-        dotPaint.color = GuideActivity.ROUTE_ON_COLOR
-        canvas.drawCircle(progressX, (barTop + barBottom) / 2f, radius, dotPaint)
 
-        labelPaint.textSize = sp(12f)
-        val turnaroundName = current.turnaroundMeters?.let {
-            context.getString(R.string.guide_progress_turnaround)
-        }
+        val centerY = (barTop + barBottom) / 2f
+        dotOuterPaint.color = token(R.color.tn_surface)
+        dotInnerPaint.color = token(R.color.tn_primary)
+        canvas.drawCircle(progressX, centerY, dp(10f), dotOuterPaint)
+        canvas.drawCircle(progressX, centerY, dp(7f), dotInnerPaint)
+
+        labelPaint.textSize = sp(13f)
+        labelPaint.color = token(R.color.tn_text_sub)
+        labelPaint.strokeWidth = dp(2f)
+        labelPaint.typeface = android.graphics.Typeface.DEFAULT
+        markerPaint.color = token(R.color.tn_text_sub2)
+        markerPaint.strokeWidth = dp(2f)
+
+        val startLabel = context.getString(R.string.guide_progress_start)
+        val endLabel = context.getString(R.string.guide_progress_end)
+        val turnaroundName = current.turnaroundMeters?.let { context.getString(R.string.guide_progress_turnaround) }
         val marks = buildList {
             if (current.turnaroundMeters != null && turnaroundName != null) {
                 add(ProgressMark(current.turnaroundMeters, turnaroundName))
             }
             addAll(current.marks)
         }
-        val placed = layoutProgressMarks(
+        val placed = layoutProgressMarksWithEndpoints(
             marks = marks,
             widthPx = widthPx,
             labelWidthPx = labelPaint::measureText,
             gapPx = dp(8f),
             totalMeters = total,
+            startLabelWidthPx = labelPaint.measureText(startLabel),
+            endLabelWidthPx = labelPaint.measureText(endLabel),
             turnaroundMeters = current.turnaroundMeters,
         )
         val tickTop = barBottom + dp(1f)
-        val tickBottom = barBottom + dp(6f)
-        val labelY = barBottom + dp(20f)
+        val tickBottom = barBottom + dp(14f)
+        val labelY = barBottom + dp(31f)
         placed.forEach { mark ->
             val x = left + mark.x
             canvas.drawLine(x, tickTop, x, tickBottom, markerPaint)
             mark.nameOrNull?.let { canvas.drawText(it, x, labelY, labelPaint) }
         }
-
-        val walkedText = resolveGuideText(progressWalkedText(current))
-        labelPaint.textSize = sp(16f)
-        canvas.drawText(walkedText, left, height - paddingBottom.toFloat() - dp(3f), labelPaint)
+        canvas.drawText(startLabel, left, labelY, labelPaint)
+        labelPaint.textAlign = Paint.Align.RIGHT
+        canvas.drawText(endLabel, right, labelY, labelPaint)
+        labelPaint.textAlign = Paint.Align.LEFT
     }
 
-    private fun resolveGuideText(value: GuideText): String {
-        val args = value.arguments.map { argument ->
-            if (argument is GuideText) resolveGuideText(argument) else argument
-        }.toTypedArray()
-        return context.getString(value.resourceId, *args)
-    }
-
+    private fun token(colorRes: Int): Int = ContextCompat.getColor(context, colorRes)
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
     private fun sp(value: Float): Float = value * resources.displayMetrics.scaledDensity
 }
+
+internal fun layoutProgressMarksWithEndpoints(
+    marks: List<ProgressMark>,
+    widthPx: Float,
+    labelWidthPx: (String) -> Float,
+    gapPx: Float,
+    totalMeters: Double,
+    startLabelWidthPx: Float,
+    endLabelWidthPx: Float,
+    turnaroundMeters: Double? = null,
+): List<PlacedMark> {
+    if (!totalMeters.isFinite() || totalMeters <= 0.0 || !widthPx.isFinite() || widthPx <= 0f) return emptyList()
+    val valid = marks.withIndex()
+        .filter { (_, mark) -> mark.meters.isFinite() && mark.meters in 0.0..totalMeters }
+        .sortedWith(compareBy<IndexedValue<ProgressMark>> { it.value.meters }.thenBy { it.index })
+    if (valid.isEmpty()) return emptyList()
+
+    val safe = valid.filter { entry ->
+        val x = (entry.value.meters / totalMeters * widthPx).toFloat()
+        val end = x + labelWidthPx(entry.value.name).coerceAtLeast(0f)
+        !intervalsOverlap(x, end, 0f, startLabelWidthPx.coerceAtLeast(0f), gapPx) &&
+            !intervalsOverlap(
+                x,
+                end,
+                (widthPx - endLabelWidthPx.coerceAtLeast(0f)).coerceAtLeast(0f),
+                widthPx,
+                gapPx,
+            )
+    }
+    val safePlaced = layoutProgressMarks(
+        marks = safe.map { it.value },
+        widthPx = widthPx,
+        labelWidthPx = labelWidthPx,
+        gapPx = gapPx,
+        totalMeters = totalMeters,
+        turnaroundMeters = turnaroundMeters,
+    )
+    val visibleNames = safe.mapIndexedNotNull { index, entry ->
+        safePlaced[index].nameOrNull?.let { entry.index to it }
+    }.toMap()
+    return valid.map { entry ->
+        PlacedMark(
+            x = (entry.value.meters / totalMeters * widthPx).toFloat(),
+            nameOrNull = visibleNames[entry.index],
+        )
+    }
+}
+
+private fun intervalsOverlap(
+    firstStart: Float,
+    firstEnd: Float,
+    secondStart: Float,
+    secondEnd: Float,
+    gap: Float,
+): Boolean = firstStart < secondEnd + gap && secondStart < firstEnd + gap

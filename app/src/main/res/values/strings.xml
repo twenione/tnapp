@@ -72,7 +72,7 @@
     <string name="gps_quality_good">좋음</string>
     <string name="gps_quality_normal">보통</string>
     <string name="gps_quality_weak">약함</string>
-    <string name="gps_accuracy_value">GPS %1$s %2$sm</string>
+    <string name="gps_accuracy_value">GPS %1$s · %2$sm</string>
     <string name="export_sessions_prompt">종료된 기록을 선택하세요</string>
     <string name="export_sessions_share">선택 기록 공유</string>
     <string name="export_sessions_loading">기록을 불러오는 중…</string>
@@ -93,6 +93,10 @@
     <string name="ribbon_status_direction">%1$s · %2$s</string>
     <string name="ribbon_side_distance">%1$s · 경로에서 %2$s</string>
     <string name="ribbon_forward_direction">↑ 진행 방향</string>
+    <string name="ribbon_forward_direction_simple">↑ 가는 방향</string>
+    <string name="ribbon_legend_on_route">진한 띠 = 경로 위로 보는 범위</string>
+    <string name="ribbon_legend_off_band_right">주황 점 = 내 위치 · 오른쪽 띠 = 경로</string>
+    <string name="ribbon_legend_off_band_left">주황 점 = 내 위치 · 왼쪽 띠 = 경로</string>
     <string name="ribbon_traversed_route">↓ 지난 경로</string>
     <string name="ribbon_enter_distance">진입 %1$s</string>
     <string name="ribbon_return_distance">복귀 %1$s</string>
@@ -148,9 +152,28 @@
     <string name="guide_tone_sheet_title">신호음</string>
     <string name="guide_tone_sheet_description">경로 위에 있을 때 울리는 짧은 소리예요. 고르는 즉시 적용되고 다음 안내에도 이 값을 써요.</string>
     <string name="guide_on_demand_now">지금 상태 듣기</string>
+    <string name="guide_on_demand_short">상태 듣기</string>
     <string name="guide_return_button">복귀 안내</string>
+    <string name="guide_return_button_hint">누를 때마다 지금 위치 기준으로 알려 드려요</string>
     <string name="guide_return_button_accessibility">복귀 안내, 경로로 돌아가는 방법을 말해 줍니다</string>
     <string name="guide_status_return_prompt">복귀 안내 버튼을 누르면 경로로 돌아가는 방법을 말해 줘요</string>
+    <string name="guide_next_turn_label">다음 꺾임</string>
+    <string name="guide_next_turn_value">%1$s %2$s</string>
+    <string name="guide_off_route_label">경로에서</string>
+    <string name="guide_off_route_value">%1$dm 벗어남</string>
+    <string name="guide_waiting_distance_label">경로까지</string>
+    <string name="guide_remaining_subject">%1$s까지</string>
+    <string name="guide_remaining_eta_label">예상</string>
+    <string name="guide_badge_arrived">도착</string>
+    <string name="guide_arrived">도착했어요</string>
+    <string name="guide_arrived_at_start">출발지에 도착했어요</string>
+    <string name="guide_arrived_walked_label">걸은 거리</string>
+    <string name="guide_arrived_elapsed_label">걸린 시간</string>
+    <string name="guide_arrived_notification_content">안내를 끝내려면 앱에서 종료를 눌러 주세요</string>
+    <string name="guide_progress_title">진행</string>
+    <string name="guide_progress_start">출발</string>
+    <string name="guide_progress_end">도착</string>
+    <string name="guide_map_heading">경로와 내 위치</string>
     <string name="guide_last_spoken_title">방금 들려준 안내</string>
     <string name="guide_end_long_press">길게 누르기</string>
     <string name="guide_end_long_press_accessibility">길게 눌러 종료</string>

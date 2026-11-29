@@ -3,9 +3,11 @@ package com.trailnav.app
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
 import com.trailnav.core.ProgressDirection
 import kotlin.math.abs
 import kotlin.math.max
@@ -20,12 +22,14 @@ class RouteRibbonView @JvmOverloads constructor(
     private val boundaryPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val axisPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pointPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pointOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val offRoutePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val simpleBoxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val accuracyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(2f)
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
         typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
     }
     private var state: RouteRibbonState? = null
@@ -70,7 +74,7 @@ class RouteRibbonView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(backgroundPaint.color)
+        if (detailed) canvas.drawColor(backgroundPaint.color)
         val left = paddingLeft.toFloat()
         val top = paddingTop.toFloat()
         val right = width - paddingRight.toFloat()
@@ -79,7 +83,11 @@ class RouteRibbonView @JvmOverloads constructor(
 
         val current = state
         if (current == null) {
-            drawText(canvas, if (showIdleLabel) context.getString(R.string.guidance_waiting) else context.getString(preparationStage.labelRes), left + dp(12f), top + dp(40f), 22f)
+            if (detailed) {
+                drawText(canvas, if (showIdleLabel) context.getString(R.string.guidance_waiting) else context.getString(preparationStage.labelRes), left + dp(12f), top + dp(40f), 22f)
+            } else {
+                drawSimplePreparation(canvas, left, top, right, bottom)
+            }
             return
         }
 
@@ -201,25 +209,15 @@ class RouteRibbonView @JvmOverloads constructor(
         val maximumBand = max(current.enterBandMeters, 1.0)
         val scale = width * 0.40f / maximumBand.toFloat()
         val bandHalfWidth = (current.enterBandMeters.toFloat() * scale).coerceAtLeast(dp(2f))
-        val ribbonTop = top + dp(42f)
-        val ribbonBottom = bottom - dp(20f)
-        val centerY = (ribbonTop + ribbonBottom) / 2f
+        simpleBoxPaint.color = token(R.color.tn_ribbon_box)
+        canvas.drawRoundRect(left, top, right, bottom, dp(14f), dp(14f), simpleBoxPaint)
+        bandPaint.color = token(R.color.tn_ribbon_band)
+        canvas.drawRect(centerX - bandHalfWidth, top, centerX + bandHalfWidth, bottom, bandPaint)
+        axisPaint.color = token(R.color.tn_primary)
+        axisPaint.strokeWidth = dp(4f)
+        canvas.drawLine(centerX, top, centerX, bottom, axisPaint)
 
-        drawText(
-            canvas,
-            context.getString(R.string.ribbon_forward_direction),
-            left + dp(12f),
-            top + dp(24f),
-            14f,
-            Color.WHITE,
-        )
-        bandPaint.color = Color.rgb(74, 139, 202)
-        canvas.drawRect(centerX - bandHalfWidth, ribbonTop, centerX + bandHalfWidth, ribbonBottom, bandPaint)
-        axisPaint.color = Color.WHITE
-        axisPaint.strokeWidth = dp(1.5f)
-        canvas.drawLine(centerX, ribbonTop, centerX, ribbonBottom, axisPaint)
-
-        val dotRadius = dp(7f)
+        val dotRadius = dp(14f)
         val pointX = ribbonPointX(
             centerX = centerX,
             signedOffsetMeters = current.signedOffsetMeters.toFloat(),
@@ -230,8 +228,66 @@ class RouteRibbonView @JvmOverloads constructor(
             left = left + dp(8f),
             right = right - dp(8f),
         )
-        pointPaint.color = if (current.offRoute) GuideActivity.ROUTE_OFF_COLOR else GuideActivity.ROUTE_ON_COLOR
-        canvas.drawCircle(pointX, centerY, dotRadius, pointPaint)
+        val centerY = (top + bottom) / 2f
+        pointOutlinePaint.color = token(R.color.tn_surface)
+        canvas.drawCircle(pointX, centerY, dotRadius, pointOutlinePaint)
+        pointPaint.color = token(if (current.offRoute) R.color.tn_warn else R.color.tn_primary)
+        canvas.drawCircle(pointX, centerY, (dotRadius - dp(3f)).coerceAtLeast(0f), pointPaint)
+
+        if (current.offRoute) {
+            ribbonOffRouteSegment(
+                pointX = pointX,
+                pointRadius = dotRadius,
+                centerX = centerX,
+                bandHalfWidth = bandHalfWidth,
+                left = left,
+                right = right,
+            )?.let { (startX, endX) ->
+                offRoutePaint.color = token(R.color.tn_warn)
+                offRoutePaint.strokeWidth = dp(1.5f)
+                offRoutePaint.pathEffect = DashPathEffect(floatArrayOf(dp(6f), dp(4f)), 0f)
+                canvas.drawLine(startX, centerY, endX, centerY, offRoutePaint)
+                offRoutePaint.pathEffect = null
+            }
+        }
+
+        drawText(
+            canvas,
+            context.getString(R.string.ribbon_forward_direction_simple),
+            right - dp(12f),
+            top + dp(20f),
+            13f,
+            token(R.color.tn_text_sub2),
+            Paint.Align.RIGHT,
+        )
+        val legend = when (ribbonLegendFor(current)) {
+            RibbonLegend.ON_ROUTE -> R.string.ribbon_legend_on_route
+            RibbonLegend.OFF_ROUTE_BAND_RIGHT -> R.string.ribbon_legend_off_band_right
+            RibbonLegend.OFF_ROUTE_BAND_LEFT -> R.string.ribbon_legend_off_band_left
+        }
+        drawText(
+            canvas,
+            context.getString(legend),
+            left + dp(12f),
+            bottom - dp(10f),
+            13f,
+            token(R.color.tn_text_sub),
+            bold = false,
+        )
+    }
+
+    private fun drawSimplePreparation(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float) {
+        simpleBoxPaint.color = token(R.color.tn_ribbon_box)
+        canvas.drawRoundRect(left, top, right, bottom, dp(14f), dp(14f), simpleBoxPaint)
+        drawText(
+            canvas,
+            if (showIdleLabel) context.getString(R.string.guidance_waiting) else context.getString(preparationStage.labelRes),
+            left + dp(14f),
+            top + dp(28f),
+            16f,
+            token(R.color.tn_text_sub),
+            bold = false,
+        )
     }
     private fun drawText(
         canvas: Canvas,
@@ -239,18 +295,52 @@ class RouteRibbonView @JvmOverloads constructor(
         x: Float,
         y: Float,
         sizeSp: Float,
-        color: Int = Color.WHITE,
+        color: Int = androidx.core.content.ContextCompat.getColor(context, android.R.color.white),
         align: Paint.Align = Paint.Align.LEFT,
+        bold: Boolean = true,
     ) {
         textPaint.textSize = sp(sizeSp)
         textPaint.color = color
         textPaint.textAlign = align
+        textPaint.typeface = android.graphics.Typeface.create(
+            android.graphics.Typeface.DEFAULT,
+            if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL,
+        )
         canvas.drawText(text, x, y, textPaint)
     }
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
     private fun sp(value: Float): Float = value * resources.displayMetrics.scaledDensity
+    private fun token(colorRes: Int): Int = ContextCompat.getColor(context, colorRes)
 }
+
+internal enum class RibbonLegend { ON_ROUTE, OFF_ROUTE_BAND_RIGHT, OFF_ROUTE_BAND_LEFT }
+
+internal fun ribbonLegendFor(state: RouteRibbonState): RibbonLegend = when {
+    !state.offRoute -> RibbonLegend.ON_ROUTE
+    state.signedOffsetMeters < 0.0 -> RibbonLegend.OFF_ROUTE_BAND_RIGHT
+    else -> RibbonLegend.OFF_ROUTE_BAND_LEFT
+}
+
+internal fun ribbonOffRouteSegment(
+    pointX: Float,
+    pointRadius: Float,
+    centerX: Float,
+    bandHalfWidth: Float,
+    left: Float,
+    right: Float,
+): Pair<Float, Float>? {
+    val bandLeft = (centerX - bandHalfWidth).coerceAtLeast(left)
+    val bandRight = (centerX + bandHalfWidth).coerceAtMost(right)
+    val pointLeft = (pointX - pointRadius).coerceAtLeast(left)
+    val pointRight = (pointX + pointRadius).coerceAtMost(right)
+    return when {
+        pointRight < bandLeft -> pointRight to bandLeft
+        pointLeft > bandRight -> bandRight to pointLeft
+        else -> null
+    }
+}
+
 internal fun ribbonPointX(
     centerX: Float,
     signedOffsetMeters: Float,

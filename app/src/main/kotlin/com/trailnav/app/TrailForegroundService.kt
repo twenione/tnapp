@@ -8,6 +8,9 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -58,6 +61,9 @@ class TrailForegroundService : Service() {
     private var lastNotificationTitle: String? = null
     private var lastNotificationContent: String? = null
     private var lastNotificationReturnAction = false
+    private var lastNotificationStatusKind: GuideStatusKind? = null
+    private var arrivalObserved = false
+    private var firstArrivalElapsedMillis: Long? = null
     private var lastAcceptedReturnRequestAtMillis: Long? = null
     private var lastSpokenText: String? = null
     private var previousOffRoute = false
@@ -244,6 +250,9 @@ class TrailForegroundService : Service() {
         lastNotificationTitle = null
         lastNotificationContent = null
         lastNotificationReturnAction = false
+        lastNotificationStatusKind = null
+        arrivalObserved = false
+        firstArrivalElapsedMillis = null
         lastAcceptedReturnRequestAtMillis = null
         lastSpokenText = null
         previousOffRoute = false
@@ -600,7 +609,7 @@ class TrailForegroundService : Service() {
         if (decision.startupJustResolved) enqueueVoice(getString(R.string.service_voice_starting), source = "system")
         val ribbon = calculateRouteRibbon(location, decision)
         if (ribbon != null) lastRibbonState = ribbon
-        publishGuideStatus(decision.result)
+        publishGuideStatus(decision.result, location.timestampMillis)
         publishRouteProgress(nextState)
         if (ribbon != null) publishRouteRibbon(ribbon)
         val guidance = decision.result.guidance
@@ -660,7 +669,7 @@ class TrailForegroundService : Service() {
             logger?.appendSystem("voice.on-route-tone", mapOf("mode" to "TONE"))
             tonePlayer?.play(ToneSynth.periodicSignal())
         }
-        updateNotification(decision.result.guidance)
+        updateNotification()
         pumpVoiceQueue()
     }
 
@@ -709,6 +718,8 @@ class TrailForegroundService : Service() {
         currentGuideConfig = null
         lastRibbonState = null
         lastGuideStatus = null
+        arrivalObserved = false
+        firstArrivalElapsedMillis = null
         lastWaitingDistanceMeters = null
         statusBroadcastSeen = false
         lastNotificationReturnAction = false
@@ -750,14 +761,10 @@ class TrailForegroundService : Service() {
         }
     }
 
-    private fun updateNotification(guidance: Guidance?) {
+    private fun updateNotification() {
         if (!statusBroadcastSeen) return
         val presentation = GuideStatusText.present(requireNotNull(lastGuideStatus))
-        val title = when (guidance) {
-            Guidance.Arrived -> getString(R.string.notification_arrived)
-            Guidance.ArrivedAtStart -> getString(R.string.notification_arrived_at_start)
-            else -> resolveGuideText(presentation.summary)
-        }
+        val title = resolveGuideText(presentation.summary)
         val content = resolveGuideText(presentation.notificationContent)
         val returnAction = sessionStarted && lastGuideStatus?.returnAvailable == true
         if (!GuideStatusText.shouldUpdateNotification(
@@ -767,11 +774,14 @@ class TrailForegroundService : Service() {
                 content,
                 previousReturnAction = lastNotificationReturnAction,
                 returnAction = returnAction,
+                previousStatusKind = lastNotificationStatusKind,
+                statusKind = presentation.kind,
             )
         ) return
         lastNotificationTitle = title
         lastNotificationContent = content
         lastNotificationReturnAction = returnAction
+        lastNotificationStatusKind = presentation.kind
         NotificationManagerCompat.from(this).notify(
             NOTIFICATION_ID,
             notification(title, content),
@@ -796,8 +806,15 @@ class TrailForegroundService : Service() {
         return RouteRibbonCalculator.calculate(location, decision.result, route, config, target)
     }
 
-    private fun publishGuideStatus(result: GuideResult) {
+    private fun publishGuideStatus(result: GuideResult, arrivalTimestampMillis: Long) {
         val nextState = result.nextState
+        if (nextState.arrived && !arrivalObserved) {
+            arrivalObserved = true
+            firstArrivalElapsedMillis = arrivalElapsedMillis(
+                sessionStart = nextState.sessionStartTimestamp,
+                arrivalTimestamp = arrivalTimestampMillis,
+            )
+        }
         val waiting = nextState.waitingForRoute
         val distanceMeters = GuideStatusText.waitingDistanceMeters(result)
         lastWaitingDistanceMeters = GuideStatusText.retainWaitingDistance(
@@ -811,6 +828,9 @@ class TrailForegroundService : Service() {
             startupPending = nextState.startupEnabled && !nextState.startupResolved,
             waitingDistanceMeters = lastWaitingDistanceMeters,
             returnAvailable = nextState.returnButtonActive,
+            arrived = nextState.arrived,
+            arrivedAtStart = nextState.arrived && nextState.route.roundTripTurnaroundMeters != null,
+            elapsedMillis = firstArrivalElapsedMillis.takeIf { nextState.arrived },
         )
         lastGuideStatus = values
         statusBroadcastSeen = true
@@ -820,7 +840,10 @@ class TrailForegroundService : Service() {
                 .putExtra(EXTRA_STATUS_WAITING, waiting)
                 .putExtra(EXTRA_STATUS_WAITING_DISTANCE_METERS, distanceMeters ?: -1.0)
                 .putExtra(EXTRA_STATUS_STARTUP_PENDING, values.startupPending)
-                .putExtra(EXTRA_STATUS_RETURN_AVAILABLE, values.returnAvailable),
+                .putExtra(EXTRA_STATUS_RETURN_AVAILABLE, values.returnAvailable)
+                .putExtra(EXTRA_STATUS_ARRIVED, values.arrived)
+                .putExtra(EXTRA_STATUS_ARRIVED_AT_START, values.arrivedAtStart)
+                .putExtra(EXTRA_STATUS_ELAPSED_MILLIS, values.elapsedMillis ?: -1L),
         )
     }
 
@@ -871,6 +894,24 @@ class TrailForegroundService : Service() {
     )
 
     private fun notification(title: String, content: String): Notification {
+        val statusKind = lastGuideStatus?.let { GuideStatusText.present(it).kind }
+        val titleText: CharSequence = if (statusKind == GuideStatusKind.OFF_ROUTE && title.isNotEmpty()) {
+            SpannableString(title).apply {
+                setSpan(
+                    ForegroundColorSpan(androidx.core.content.ContextCompat.getColor(this@TrailForegroundService, R.color.tn_warn_text)),
+                    0,
+                    length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
+        } else {
+            title
+        }
+        val notificationColor = when (statusKind) {
+            GuideStatusKind.ON_ROUTE, GuideStatusKind.ARRIVED -> R.color.tn_primary
+            GuideStatusKind.OFF_ROUTE -> R.color.tn_warn
+            GuideStatusKind.WAITING, GuideStatusKind.DIRECTION_CONFIRMING, null -> R.color.tn_text_sub
+        }
         val contentIntent = android.app.PendingIntent.getActivity(
             this,
             1006,
@@ -880,9 +921,10 @@ class TrailForegroundService : Service() {
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
+            .setContentTitle(titleText)
             .setContentText(content)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.ic_stat_trail)
+            .setColor(androidx.core.content.ContextCompat.getColor(this, notificationColor))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -1191,6 +1233,9 @@ class TrailForegroundService : Service() {
         const val EXTRA_STATUS_WAITING_DISTANCE_METERS = "guide_status_waiting_distance_meters"
         const val EXTRA_STATUS_STARTUP_PENDING = "guide_status_startup_pending"
         const val EXTRA_STATUS_RETURN_AVAILABLE = "guide_status_return_available"
+        const val EXTRA_STATUS_ARRIVED = "guide_status_arrived"
+        const val EXTRA_STATUS_ARRIVED_AT_START = "guide_status_arrived_at_start"
+        const val EXTRA_STATUS_ELAPSED_MILLIS = "guide_status_elapsed_millis"
         const val EXTRA_SPOKEN_TEXT = "guide_spoken_text"
         const val EXTRA_RIBBON_DISTANCE_METERS = "ribbon_distance_meters"
         const val EXTRA_RIBBON_SIGNED_OFFSET_METERS = "ribbon_signed_offset_meters"
