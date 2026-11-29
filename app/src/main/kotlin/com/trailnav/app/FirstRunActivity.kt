@@ -66,12 +66,11 @@ class FirstRunActivity : AppCompatActivity() {
         }
         content.addView(TextView(this).apply {
             text = getString(R.string.first_run_title)
-            textSize = 24f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            UiKit.applyText(this, UiKit.TextRole.SCREEN_TITLE)
         })
         content.addView(TextView(this).apply {
             text = getString(R.string.first_run_subtitle)
-            textSize = 16f
+            UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text_sub)
             setPadding(0, dp(8), 0, dp(12))
         })
 
@@ -85,9 +84,9 @@ class FirstRunActivity : AppCompatActivity() {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
             view.setPadding(
-                dp(24) + safeInsets.left,
+                dp(UiMetrics.SCREEN_SIDE_MARGIN_DP) + safeInsets.left,
                 dp(16) + safeInsets.top,
-                dp(24) + safeInsets.right,
+                dp(UiMetrics.SCREEN_SIDE_MARGIN_DP) + safeInsets.right,
                 dp(24) + safeInsets.bottom,
             )
             insets
@@ -133,20 +132,20 @@ class FirstRunActivity : AppCompatActivity() {
         soundState = soundRow.state
         soundUnavailable = TextView(this).apply {
             text = getString(R.string.first_run_sound_unavailable)
-            textSize = 14f
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
             visibility = View.GONE
         }
         soundRow.details.addView(soundUnavailable)
         soundListenAction = Button(this).apply {
             text = getString(R.string.first_run_button_listen)
-            minHeight = dp(48)
+            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.SMALL)
             maxLines = 1
             isEnabled = false
             setOnClickListener { playSample() }
         }
         soundHeardAction = Button(this).apply {
             text = getString(R.string.first_run_button_heard)
-            minHeight = dp(48)
+            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.SMALL)
             visibility = View.GONE
             setOnClickListener {
                 soundCompleted = true
@@ -159,16 +158,14 @@ class FirstRunActivity : AppCompatActivity() {
 
         content.addView(TextView(this).apply {
             text = getString(R.string.first_run_lock_screen_note)
-            textSize = 14f
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
             setPadding(0, dp(8), 0, dp(8))
         })
 
         val startButton = Button(this).apply {
             text = getString(R.string.first_run_start)
-            minHeight = dp(60)
-            maxLines = 1
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0xff1f6b45.toInt())
-            setTextColor(android.graphics.Color.WHITE)
+            UiKit.styleButton(this, UiKit.ButtonStyle.PRIMARY, UiMetrics.ButtonSize.LARGE)
+            maxLines = 2
             setOnClickListener {
                 NavigationPreferences.saveFirstRunDone(this@FirstRunActivity, true)
                 finish()
@@ -180,7 +177,7 @@ class FirstRunActivity : AppCompatActivity() {
         ).apply { topMargin = dp(12) })
         content.addView(TextView(this).apply {
             text = getString(R.string.first_run_consent_note)
-            textSize = 14f
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, 0)
         })
@@ -229,22 +226,23 @@ class FirstRunActivity : AppCompatActivity() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
-            minimumHeight = dp(48)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            minimumHeight = dp(UiMetrics.MIN_TOUCH_DP)
+            background = UiKit.cardBackground(this@FirstRunActivity, selected = false)
         }
         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         details.addView(TextView(this).apply {
             text = getString(title)
-            textSize = 18f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            UiKit.applyText(this, UiKit.TextRole.LIST_NAME)
         })
         details.addView(TextView(this).apply {
             text = getString(description)
-            textSize = 14f
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
             setPadding(0, dp(2), 0, dp(4))
         })
         val state = TextView(this).apply {
-            textSize = 14f
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_primary)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
             maxLines = 1
             visibility = View.GONE
         }
@@ -254,7 +252,7 @@ class FirstRunActivity : AppCompatActivity() {
         }
         controls.addView(state)
         val action = Button(this).apply {
-            minHeight = dp(48)
+            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.SMALL)
             maxLines = 1
             visibility = if (includeAction) View.VISIBLE else View.GONE
         }
@@ -267,7 +265,7 @@ class FirstRunActivity : AppCompatActivity() {
         content.addView(container, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-        ))
+        ).apply { bottomMargin = dp(UiMetrics.GAP_DP) })
         return RowViews(container, details, controls, state, action)
     }
 

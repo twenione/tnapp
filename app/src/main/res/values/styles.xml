@@ -1,6 +1,59 @@
 <resources>
     <style name="Theme.TrailNav" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#2E7D32</item>
+        <item name="android:windowBackground">@color/tn_bg</item>
+        <item name="android:textColorPrimary">@color/tn_text</item>
+        <item name="android:textColorSecondary">@color/tn_text_sub</item>
+        <item name="colorPrimary">@color/tn_primary</item>
+        <item name="colorAccent">@color/tn_primary</item>
+        <item name="colorControlActivated">@color/tn_primary</item>
+        <item name="android:colorAccent">@color/tn_primary</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="alertDialogTheme">@style/Theme.TrailNav.Dialog</item>
+        <item name="popupMenuStyle">@style/Widget.TrailNav.PopupMenu</item>
+        <item name="textAppearanceSmallPopupMenu">@style/TextAppearance.TrailNav.PopupMenu</item>
+        <item name="textAppearanceLargePopupMenu">@style/TextAppearance.TrailNav.PopupMenu</item>
+    </style>
+
+    <style name="Theme.TrailNav.Dialog" parent="Theme.AppCompat.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="android:textColorPrimary">@color/tn_text</item>
+        <item name="android:textColorSecondary">@color/tn_text_sub</item>
+        <item name="android:textAppearanceLarge">@style/TextAppearance.TrailNav.DialogTitle</item>
+        <item name="android:textAppearanceMedium">@style/TextAppearance.TrailNav.DialogBody</item>
+        <item name="android:windowTitleStyle">@style/TextAppearance.TrailNav.DialogTitle</item>
+        <item name="colorAccent">@color/tn_primary</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.TrailNav.DialogButton.Positive</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.TrailNav.DialogButton.Secondary</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.TrailNav.DialogButton.Secondary</item>
+    </style>
+
+    <style name="Widget.TrailNav.DialogButton.Positive" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:textColor">@color/tn_primary</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TextAppearance.TrailNav.DialogTitle" parent="TextAppearance.AppCompat.Title">
+        <item name="android:textColor">@color/tn_text</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TextAppearance.TrailNav.DialogBody" parent="TextAppearance.AppCompat.Body1">
+        <item name="android:textColor">@color/tn_text</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="Widget.TrailNav.DialogButton.Secondary" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:textColor">@color/tn_text_sub</item>
+    </style>
+
+    <style name="Widget.TrailNav.PopupMenu" parent="Widget.AppCompat.PopupMenu">
+        <item name="android:popupBackground">@drawable/bg_popup_menu</item>
+    </style>
+
+    <style name="TextAppearance.TrailNav.PopupMenu" parent="TextAppearance.AppCompat.Body1">
+        <item name="android:textColor">@color/tn_text</item>
+        <item name="android:textSize">16sp</item>
     </style>
 </resources>

@@ -3,9 +3,6 @@ package com.trailnav.app
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -19,6 +16,7 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -113,56 +111,55 @@ internal class GuideActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(16))
+            setPadding(dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), dp(8), dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), dp(16))
         }
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         routeHeader = TextView(this).apply {
-            textSize = 16f
+            UiKit.applyText(this, UiKit.TextRole.LIST_NAME)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setTypeface(typeface, Typeface.BOLD)
         }
         gpsIndicator = TextView(this).apply {
             text = getString(R.string.gps_waiting)
-            textSize = 16f
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setTextColor(0xff1b5e20.toInt())
             contentDescription = getString(R.string.gps_signal_state_description)
         }
         headerRow.addView(routeHeader, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         headerRow.addView(gpsIndicator, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         statusSummary = TextView(this).apply {
-            textSize = 24f
-            setTypeface(typeface, Typeface.BOLD)
+            UiKit.applyText(this, UiKit.TextRole.SHEET_TITLE, R.color.tn_surface)
         }
-        directionLine = statusTextView(16f)
-        nextTurnLine = statusTextView(30f)
-        offRouteLine = statusTextView(30f)
-        remainingLine = statusTextView(30f)
-        auxiliaryLine = statusTextView(16f)
-        lastSpokenLine = statusTextView(16f).apply {
+        directionLine = statusTextView(UiKit.TextRole.BODY)
+        nextTurnLine = statusTextView(UiKit.TextRole.REMAINING)
+        offRouteLine = statusTextView(UiKit.TextRole.REMAINING)
+        remainingLine = statusTextView(UiKit.TextRole.REMAINING)
+        auxiliaryLine = statusTextView(UiKit.TextRole.BODY, R.color.tn_card_dark_sub)
+        lastSpokenLine = statusTextView(UiKit.TextRole.BODY, R.color.tn_text_sub).apply {
             maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         lastSpokenPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = UiKit.cardBackground(this@GuideActivity, selected = false)
             addView(TextView(this@GuideActivity).apply {
                 text = getString(R.string.guide_last_spoken_title)
-                textSize = 14f
+                UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
             })
             addView(lastSpokenLine, marginParams(top = 4))
             visibility = View.GONE
         }
         statusCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = GradientDrawable().apply {
-                setColor(0xff263238.toInt())
-                cornerRadius = dp(16).toFloat()
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(ContextCompat.getColor(this@GuideActivity, R.color.tn_card_dark))
+                cornerRadius = dp(UiMetrics.RADIUS_STATUS_CARD_DP).toFloat()
             }
             addView(statusSummary)
             addView(directionLine, marginParams(top = 6))
@@ -180,7 +177,7 @@ internal class GuideActivity : AppCompatActivity() {
         }
         returnButton = Button(this).apply {
             text = getString(R.string.guide_return_button)
-            minHeight = dp(60)
+            UiKit.styleButton(this, UiKit.ButtonStyle.WARN, UiMetrics.ButtonSize.RETURN)
             contentDescription = getString(R.string.guide_return_button_accessibility)
             visibility = View.GONE
             setOnClickListener { sendServiceAction(TrailForegroundService.ACTION_RETURN_GUIDANCE) }
@@ -191,16 +188,19 @@ internal class GuideActivity : AppCompatActivity() {
         }
         val onDemandButton = Button(this).apply {
             text = getString(R.string.guide_on_demand_now)
-            minHeight = dp(60)
+            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.LARGE)
+            maxLines = 2
             setOnClickListener { sendServiceAction(TrailForegroundService.ACTION_ON_DEMAND_NOW) }
         }
         toneButton = Button(this).apply {
-            minHeight = dp(60)
+            UiKit.styleButton(this, UiKit.ButtonStyle.NEUTRAL_OUTLINE, UiMetrics.ButtonSize.LARGE)
+            maxLines = 2
             setOnClickListener { showToneSheet() }
         }
         val endButton = Button(this).apply {
             text = getString(R.string.guidance_end)
-            minHeight = dp(60)
+            UiKit.styleButton(this, UiKit.ButtonStyle.GRAY, UiMetrics.ButtonSize.LARGE)
+            maxLines = 2
             contentDescription = getString(R.string.guide_end_long_press_accessibility)
             setOnClickListener { }
             setOnLongClickListener {
@@ -211,10 +211,13 @@ internal class GuideActivity : AppCompatActivity() {
         val endControl = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            addView(endButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)))
+            addView(endButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(UiMetrics.ButtonSize.LARGE.heightDp),
+            ))
             addView(TextView(this@GuideActivity).apply {
                 text = getString(R.string.guide_end_long_press)
-                textSize = 12f
+                UiKit.applyText(this, UiKit.TextRole.SMALL, R.color.tn_text_sub)
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -327,9 +330,9 @@ internal class GuideActivity : AppCompatActivity() {
         statusSummary.text = resolveGuideText(presentation.summary)
         statusSummary.setTextColor(
             when (presentation.kind) {
-                GuideStatusKind.ON_ROUTE -> ROUTE_ON_COLOR
-                GuideStatusKind.OFF_ROUTE -> ROUTE_OFF_COLOR
-                GuideStatusKind.WAITING, GuideStatusKind.DIRECTION_CONFIRMING -> Color.WHITE
+                GuideStatusKind.ON_ROUTE, GuideStatusKind.OFF_ROUTE,
+                GuideStatusKind.WAITING, GuideStatusKind.DIRECTION_CONFIRMING ->
+                    ContextCompat.getColor(this, R.color.tn_surface)
             },
         )
         setVisibleText(directionLine, presentation.directionLabel)
@@ -391,9 +394,15 @@ internal class GuideActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(12))
         }
+        content.addView(UiKit.sheetHandle(this))
+        content.addView(TextView(this).apply {
+            text = getString(R.string.guide_tone_sheet_title)
+            UiKit.applyText(this, UiKit.TextRole.SHEET_TITLE)
+            setPadding(0, 0, 0, dp(8))
+        })
         content.addView(TextView(this).apply {
             text = getString(R.string.guide_tone_sheet_description)
-            textSize = 16f
+            UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text_sub)
             setPadding(0, 0, 0, dp(8))
         })
         val currentSeconds = NavigationPreferences.voice(this).intervalSeconds
@@ -403,8 +412,12 @@ internal class GuideActivity : AppCompatActivity() {
             content.addView(Button(this).apply {
                 val label = getString(labelResource)
                 text = if (selected) "✓ $label" else label
-                minHeight = dp(56)
-                setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                UiKit.styleButton(
+                    this,
+                    if (selected) UiKit.ButtonStyle.PRIMARY else UiKit.ButtonStyle.NEUTRAL_OUTLINE,
+                    UiMetrics.ButtonSize.LARGE,
+                )
+                maxLines = 2
                 contentDescription = if (selected) getString(R.string.item_selected, label) else label
                 setOnClickListener {
                     val selection = GuideStatusText.toneSelection(seconds)
@@ -418,19 +431,25 @@ internal class GuideActivity : AppCompatActivity() {
                     sendServiceAction(TrailForegroundService.ACTION_UPDATE_ON_ROUTE_VOICE)
                     dialog.dismiss()
                 }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply {
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(UiMetrics.ButtonSize.LARGE.heightDp),
+            ).apply {
                 bottomMargin = (4 * density).roundToInt()
             })
         }
         val scroll = ScrollView(this).apply { addView(content) }
         dialog = AlertDialog.Builder(this)
-            .setTitle(getString(R.string.guide_tone_sheet_title))
             .setView(scroll)
             .setNegativeButton(getString(R.string.common_cancel), null)
             .create()
-        dialog.window?.apply {
-            setGravity(Gravity.BOTTOM)
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.setOnShowListener {
+            UiKit.applyBottomSheet(dialog)
+            UiKit.styleButton(
+                dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE),
+                UiKit.ButtonStyle.GRAY,
+                UiMetrics.ButtonSize.SMALL,
+            )
         }
         dialog.show()
         dialog.setCanceledOnTouchOutside(true)
@@ -439,7 +458,7 @@ internal class GuideActivity : AppCompatActivity() {
     private fun updateGpsIndicator(accuracyMeters: Double) {
         if (!accuracyMeters.isFinite() || accuracyMeters <= 0.0) {
             gpsIndicator.text = getString(R.string.gps_waiting)
-            gpsIndicator.setTextColor(0xff6d6d6d.toInt())
+            gpsIndicator.setTextColor(ContextCompat.getColor(this, R.color.tn_text_sub))
             return
         }
         val rounded = "%.0f".format(accuracyMeters)
@@ -449,7 +468,12 @@ internal class GuideActivity : AppCompatActivity() {
             else -> getString(R.string.gps_quality_weak)
         }
         gpsIndicator.text = getString(R.string.gps_accuracy_value, quality, rounded)
-        gpsIndicator.setTextColor(if (accuracyMeters > 30.0) 0xffb71c1c.toInt() else 0xff1b5e20.toInt())
+        gpsIndicator.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (accuracyMeters > 30.0) R.color.tn_warn else R.color.tn_primary,
+            ),
+        )
     }
 
     private fun resolveGuideText(text: GuideText): String = getString(
@@ -459,9 +483,11 @@ internal class GuideActivity : AppCompatActivity() {
         }.toTypedArray(),
     )
 
-    private fun statusTextView(sizeSp: Float) = TextView(this).apply {
-        textSize = sizeSp
-        setTextColor(Color.WHITE)
+    private fun statusTextView(
+        role: UiKit.TextRole,
+        colorRes: Int = R.color.tn_surface,
+    ) = TextView(this).apply {
+        UiKit.applyText(this, role, colorRes)
     }
 
     private fun sendServiceAction(action: String) {
@@ -492,6 +518,7 @@ internal class GuideActivity : AppCompatActivity() {
     }
 
     companion object {
+        // Retained for the unchanged RouteProgressBarView and RouteRibbonView consumers.
         const val ROUTE_ON_COLOR: Int = -8462207
         const val ROUTE_OFF_COLOR: Int = -21696
         const val EXTRA_START_WITH_PREPARING = "guide_start_with_preparing"
