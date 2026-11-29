@@ -20,6 +20,14 @@ internal object NavigationPreferences {
     private const val KEY_SERVICE_STATE = "service_state"
     private const val KEY_ACTIVE_SESSION_ID = "active_session_id"
     private const val KEY_ACTIVE_ROUTE_NAME = "active_route_name"
+    private const val KEY_FIRST_RUN_DONE = "first_run_done"
+    private const val KEY_PERMISSION_ASKED_LOCATION = "permission_asked_location"
+    private const val KEY_PERMISSION_ASKED_NOTIFICATION = "permission_asked_notification"
+
+    enum class PermissionKind {
+        LOCATION,
+        NOTIFICATION,
+    }
 
     enum class PeriodicVoiceMode {
         OFF,
@@ -131,6 +139,33 @@ internal object NavigationPreferences {
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         settings.toPreferenceValues().forEach { (key, enabled) -> editor.putBoolean(key, enabled) }
         editor.apply()
+    }
+
+    fun firstRunDone(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_FIRST_RUN_DONE, false)
+
+    fun saveFirstRunDone(context: Context, done: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_FIRST_RUN_DONE, done)
+            .apply()
+    }
+
+    fun permissionAsked(context: Context, kind: PermissionKind): Boolean {
+        val key = when (kind) {
+            PermissionKind.LOCATION -> KEY_PERMISSION_ASKED_LOCATION
+            PermissionKind.NOTIFICATION -> KEY_PERMISSION_ASKED_NOTIFICATION
+        }
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, false)
+    }
+
+    fun savePermissionAsked(context: Context, kind: PermissionKind) {
+        val key = when (kind) {
+            PermissionKind.LOCATION -> KEY_PERMISSION_ASKED_LOCATION
+            PermissionKind.NOTIFICATION -> KEY_PERMISSION_ASKED_NOTIFICATION
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(key, true)
+            .apply()
     }
 
     fun state(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

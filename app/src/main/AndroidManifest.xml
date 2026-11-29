@@ -51,6 +51,9 @@
             android:name=".SessionExportActivity"
             android:exported="false" />
         <activity
+            android:name=".FirstRunActivity"
+            android:exported="false" />
+        <activity
             android:name=".GuideActivity"
             android:exported="false"
             android:launchMode="singleTop" />

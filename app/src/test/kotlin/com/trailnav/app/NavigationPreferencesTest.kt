@@ -141,6 +141,49 @@ class NavigationPreferencesTest {
             NavigationPreferences.voice(context),
         )
     }
+    @Test
+    fun firstRunAndPermissionAskedDefaultFalseWithoutWritingPreferences() {
+        val context = InMemoryPreferencesContext()
+
+        assertFalse(NavigationPreferences.firstRunDone(context))
+        assertFalse(NavigationPreferences.permissionAsked(context, NavigationPreferences.PermissionKind.LOCATION))
+        assertFalse(NavigationPreferences.permissionAsked(context, NavigationPreferences.PermissionKind.NOTIFICATION))
+        assertTrue(context.preferences.all.isEmpty())
+    }
+
+    @Test
+    fun firstRunCompletionCanBeSaved() {
+        val context = InMemoryPreferencesContext()
+
+        NavigationPreferences.saveFirstRunDone(context, true)
+
+        assertTrue(NavigationPreferences.firstRunDone(context))
+        assertEquals(true, context.preferences.all["first_run_done"])
+    }
+
+    @Test
+    fun askedPermissionStateIsSavedIndependentlyByKind() {
+        val context = InMemoryPreferencesContext()
+
+        NavigationPreferences.savePermissionAsked(context, NavigationPreferences.PermissionKind.LOCATION)
+
+        assertTrue(NavigationPreferences.permissionAsked(context, NavigationPreferences.PermissionKind.LOCATION))
+        assertFalse(NavigationPreferences.permissionAsked(context, NavigationPreferences.PermissionKind.NOTIFICATION))
+        NavigationPreferences.savePermissionAsked(context, NavigationPreferences.PermissionKind.NOTIFICATION)
+        assertTrue(NavigationPreferences.permissionAsked(context, NavigationPreferences.PermissionKind.NOTIFICATION))
+    }
+
+    @Test
+    fun firstRunKeysDoNotChangeEventSettings() {
+        val context = InMemoryPreferencesContext()
+        val defaults = NavigationPreferences.eventSettings(context)
+
+        NavigationPreferences.saveFirstRunDone(context, true)
+        NavigationPreferences.savePermissionAsked(context, NavigationPreferences.PermissionKind.LOCATION)
+        NavigationPreferences.savePermissionAsked(context, NavigationPreferences.PermissionKind.NOTIFICATION)
+
+        assertEquals(defaults, NavigationPreferences.eventSettings(context))
+    }
 }
 
 private class InMemoryPreferencesContext : ContextWrapper(null) {
