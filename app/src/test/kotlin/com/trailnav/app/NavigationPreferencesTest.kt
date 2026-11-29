@@ -91,6 +91,56 @@ class NavigationPreferencesTest {
         assertEquals(DistanceTimeMode.Both, NavigationPreferences.onDemandResponseMode(context))
         assertEquals("both", context.preferences.getAll()["ondemand_response_mode"])
     }
+
+    @Test
+    fun missingVoiceIntervalDefaultsToOneMinuteWithoutWritingPreference() {
+        val context = InMemoryPreferencesContext()
+
+        assertEquals(
+            NavigationPreferences.VoiceConfig(true, 60L, NavigationPreferences.PeriodicVoiceMode.TONE),
+            NavigationPreferences.voice(context),
+        )
+        assertFalse(context.preferences.contains("voice_on_route_interval_seconds"))
+    }
+
+    @Test
+    fun savedVoiceOffRemainsOffWhenReadAgain() {
+        val context = InMemoryPreferencesContext()
+
+        NavigationPreferences.saveVoice(context, enabled = false, intervalSeconds = 0L)
+
+        assertEquals(
+            NavigationPreferences.VoiceConfig(false, 0L, NavigationPreferences.PeriodicVoiceMode.OFF),
+            NavigationPreferences.voice(context),
+        )
+        assertTrue(context.preferences.contains("voice_on_route_interval_seconds"))
+    }
+
+    @Test
+    fun savedVoiceIntervalIsReadWithToneMode() {
+        val context = InMemoryPreferencesContext()
+
+        NavigationPreferences.saveVoice(context, enabled = true, intervalSeconds = 300L)
+
+        assertEquals(
+            NavigationPreferences.VoiceConfig(true, 300L, NavigationPreferences.PeriodicVoiceMode.TONE),
+            NavigationPreferences.voice(context),
+        )
+    }
+
+    @Test
+    fun legacySavedVoiceDisabledWithPositiveIntervalRemainsOff() {
+        val context = InMemoryPreferencesContext()
+        context.preferences.edit()
+            .putBoolean("voice_on_route_enabled", false)
+            .putLong("voice_on_route_interval_seconds", 180L)
+            .apply()
+
+        assertEquals(
+            NavigationPreferences.VoiceConfig(false, 180L, NavigationPreferences.PeriodicVoiceMode.OFF),
+            NavigationPreferences.voice(context),
+        )
+    }
 }
 
 private class InMemoryPreferencesContext : ContextWrapper(null) {

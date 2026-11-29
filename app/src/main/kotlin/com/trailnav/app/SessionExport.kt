@@ -25,6 +25,7 @@ internal data class ExportableSession(
     val durationSeconds: Long?,
     val sizeBytes: Long,
     val normalTermination: Boolean,
+    val routeHash: String? = null,
 ) {
     val folderName: String get() = directory.name
     /** Folder names are the durable session key; event timestamps are display data. */
@@ -73,6 +74,7 @@ internal object SessionExportCatalog {
                     durationSeconds = stoppedAt?.let { ((it - startedAt).coerceAtLeast(0.0)).toLong() },
                     sizeBytes = includedFileSizeBytes(directory),
                     normalTermination = stoppedAt != null,
+                    routeHash = gpxHashFromManifest(manifestText),
                 )
             }
             .sortedByDescending { it.startedAtMillis }

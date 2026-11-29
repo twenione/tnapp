@@ -9,6 +9,9 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.content.FileProvider
 
 /** User-driven, read-only sharing screen for completed session streams. */
@@ -18,9 +21,11 @@ class SessionExportActivity : AppCompatActivity() {
     private lateinit var adapter: SessionListAdapter
     private val sessions = mutableListOf<ExportableSession>()
     private val selectedIds = mutableSetOf<Long>()
+    private val routes = mutableListOf<SavedRoute>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         SessionExportCatalog.cleanupExports(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -31,13 +36,14 @@ class SessionExportActivity : AppCompatActivity() {
             textSize = 22f
         }
         status = TextView(this).apply { text = getString(R.string.export_sessions_prompt) }
-        adapter = SessionListAdapter(this, sessions)
+        adapter = SessionListAdapter(this, sessions, routes) { id -> id in selectedIds }
         val list = ListView(this).apply {
             adapter = this@SessionExportActivity.adapter
             choiceMode = ListView.CHOICE_MODE_MULTIPLE
             setOnItemClickListener { _, _, position, _ ->
                 val id = adapter.getItemId(position)
                 if (!selectedIds.add(id)) selectedIds.remove(id)
+                this@SessionExportActivity.adapter.notifyDataSetChanged()
                 updateShareButton()
             }
         }
@@ -51,6 +57,14 @@ class SessionExportActivity : AppCompatActivity() {
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(shareButton)
         setContentView(root)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val safeInsets = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            view.setPadding(dp(16), dp(16) + safeInsets.top, dp(16), dp(16) + safeInsets.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
         loadSessions()
     }
 
@@ -60,9 +74,12 @@ class SessionExportActivity : AppCompatActivity() {
         selectedIds.clear()
         Thread {
             val loaded = SessionExportCatalog.scan(this)
+            val loadedRoutes = RouteCatalog.load(this)
             runOnUiThread {
                 sessions.clear()
                 sessions.addAll(loaded)
+                routes.clear()
+                routes.addAll(loadedRoutes)
                 adapter.notifyDataSetChanged()
                 status.text = if (sessions.isEmpty()) getString(R.string.export_sessions_none) else getString(R.string.export_sessions_prompt)
             }

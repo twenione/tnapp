@@ -7,6 +7,8 @@ internal object NavigationPreferences {
     const val STATE_IDLE = "IDLE"
     const val STATE_RUNNING = "RUNNING"
 
+    const val DEFAULT_VOICE_INTERVAL_SECONDS = 60L
+
     private const val PREFS = "trailnav.navigation"
     private const val KEY_VOICE_ENABLED = "voice_on_route_enabled"
     private const val KEY_VOICE_INTERVAL_SECONDS = "voice_on_route_interval_seconds"
@@ -37,6 +39,9 @@ internal object NavigationPreferences {
 
     fun voice(context: Context): VoiceConfig {
         val values = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!values.contains(KEY_VOICE_INTERVAL_SECONDS)) {
+            return VoiceConfig(true, DEFAULT_VOICE_INTERVAL_SECONDS, PeriodicVoiceMode.TONE)
+        }
         val interval = values.getLong(KEY_VOICE_INTERVAL_SECONDS, 0L)
         val enabled = values.getBoolean(KEY_VOICE_ENABLED, false) && interval > 0L
         val mode = PeriodicVoiceMode.fromWire(values.getString(KEY_VOICE_MODE, null))
