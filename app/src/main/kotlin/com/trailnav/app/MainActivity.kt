@@ -57,7 +57,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var routeListAdapter: RouteListAdapter
     private val savedRoutes = mutableListOf<SavedRoute>()
     private lateinit var startButton: Button
-    private lateinit var voiceControls: OnRouteVoiceControls
     private var selectedRoute: Uri? = null
     private var selectedSavedRoute: SavedRoute? = null
     private var pendingGuidePreparation = false
@@ -258,15 +257,10 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
             ))
         }
-        voiceControls = OnRouteVoiceControls(
-            context = this,
-            isGuidanceActive = { NavigationPreferences.state(this) != NavigationPreferences.STATE_IDLE },
-            onActiveSelectionChanged = { sendServiceAction(TrailForegroundService.ACTION_UPDATE_ON_ROUTE_VOICE, "ui") },
-        )
+
         root.addView(header)
         root.addView(status)
         root.addView(listContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(voiceControls.view)
         root.addView(importButton)
         root.addView(startButton)
         setContentView(root)
@@ -285,7 +279,6 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(root)
         restoreUiState(savedInstanceState)
         restoreRouteCatalog()
-        voiceControls.render()
     }
 
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density).roundToInt()
@@ -301,7 +294,6 @@ class MainActivity : AppCompatActivity() {
         }
         if (screenFor(NavigationPreferences.state(this)) == AppScreen.GUIDE) launchGuideActivity()
         else refreshStartButtonEnabled()
-        voiceControls.render()
         sendServiceAction(TrailForegroundService.ACTION_QUERY_SERVICE_STATE, "ui")
     }
 
@@ -321,7 +313,6 @@ class MainActivity : AppCompatActivity() {
             finishStartFlow()
         }
         refreshStartButtonEnabled()
-        voiceControls.render()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -795,28 +786,68 @@ class MainActivity : AppCompatActivity() {
         val tapCounter = TapCounter(target = 7)
         var settingsDialog: androidx.appcompat.app.AlertDialog? = null
         val density = resources.displayMetrics.density
+        val horizontalPadding = (20 * density).roundToInt()
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((20 * density).roundToInt(), 0, (20 * density).roundToInt(), 0)
-            addView(onDemandEnabled)
-            addView(responseModeGroup)
-            addView(TextView(this@MainActivity).apply {
-                text = getString(R.string.event_settings_heading)
+            setPadding(horizontalPadding, 0, horizontalPadding, 0)
+        }
+        fun addHeading(text: String) {
+            content.addView(TextView(this).apply {
+                this.text = text
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(0, (8 * density).roundToInt(), 0, (4 * density).roundToInt())
             })
-            eventCheckBoxes.forEach { addView(it) }
-            addView(TextView(this@MainActivity).apply {
-                text = getString(R.string.app_about_version, BuildConfig.VERSION_NAME)
-                setPadding((8 * density).roundToInt(), (12 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt())
-                setOnClickListener {
-                    if (tapCounter.tap()) {
-                        startActivity(Intent(this@MainActivity, DeveloperActivity::class.java))
-                        settingsDialog?.dismiss()
-                    }
-                }
+        }
+        fun addStartAppliesNote() {
+            content.addView(TextView(this).apply {
+                text = getString(R.string.settings_start_applies)
+                textSize = 14f
+                setTextColor(Color.DKGRAY)
             })
         }
+
+        addHeading(getString(R.string.event_settings_heading))
+        addStartAppliesNote()
+        eventCheckBoxes.forEach { content.addView(it) }
+
+        addHeading(getString(R.string.settings_beacon_heading))
+        val voiceControls = OnRouteVoiceControls(
+            context = this,
+            isGuidanceActive = { NavigationPreferences.state(this) != NavigationPreferences.STATE_IDLE },
+            onActiveSelectionChanged = { sendServiceAction(TrailForegroundService.ACTION_UPDATE_ON_ROUTE_VOICE, "ui") },
+        )
+        voiceControls.render()
+        content.addView(voiceControls.view)
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_beacon_note)
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+        })
+
+        addHeading(getString(R.string.settings_shake_heading))
+        addStartAppliesNote()
+        content.addView(onDemandEnabled)
+        content.addView(responseModeGroup)
+
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_open_records)
+            minHeight = dp(48f)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((8 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt())
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, SessionExportActivity::class.java))
+            }
+        })
+        content.addView(TextView(this).apply {
+            text = getString(R.string.app_about_version, BuildConfig.VERSION_NAME)
+            setPadding((8 * density).roundToInt(), (12 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt())
+            setOnClickListener {
+                if (tapCounter.tap()) {
+                    startActivity(Intent(this@MainActivity, DeveloperActivity::class.java))
+                    settingsDialog?.dismiss()
+                }
+            }
+        })
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             addView(content)
