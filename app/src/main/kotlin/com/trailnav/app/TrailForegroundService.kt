@@ -23,6 +23,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.trailnav.core.GuideConfig
+import com.trailnav.core.GuideState
 import com.trailnav.core.Guidance
 import com.trailnav.core.Engine
 import com.trailnav.core.RouteModel
@@ -275,6 +276,7 @@ class TrailForegroundService : Service() {
         NavigationPreferences.setState(this, NavigationPreferences.STATE_RUNNING, activeSessionId)
         startForegroundCompat()
         publishSpokenText("")
+        publishRouteProgress(null)
         publishServiceState()
         publishRoutePreparation(RoutePreparationStage.PREPARING)
         enqueueVoice(getString(R.string.service_voice_preparing), source = "system")
@@ -599,6 +601,7 @@ class TrailForegroundService : Service() {
         val ribbon = calculateRouteRibbon(location, decision)
         if (ribbon != null) lastRibbonState = ribbon
         publishGuideStatus(decision.result)
+        publishRouteProgress(nextState)
         if (ribbon != null) publishRouteRibbon(ribbon)
         val guidance = decision.result.guidance
         val currentOffRoute = decision.result.nextState.offRoute
@@ -718,6 +721,7 @@ class TrailForegroundService : Service() {
         sessionStarted = false
         NavigationPreferences.setState(this, NavigationPreferences.STATE_IDLE)
         publishSpokenText("")
+        publishRouteProgress(null)
         publishServiceState()
         super.onDestroy()
     }
@@ -820,6 +824,21 @@ class TrailForegroundService : Service() {
         )
     }
 
+    private fun publishRouteProgress(state: GuideState?) {
+        val progress = state?.let(RouteProgressCalculator::calculate)
+        val intent = Intent(ACTION_GUIDE_PROGRESS_UPDATE)
+            .setPackage(packageName)
+            .putExtra(EXTRA_PROGRESS_VALID, progress != null)
+        if (progress != null) {
+            intent.putExtra(EXTRA_PROGRESS_TOTAL_METERS, progress.totalMeters)
+            intent.putExtra(EXTRA_PROGRESS_METERS, progress.progressMeters)
+            intent.putExtra(EXTRA_PROGRESS_START_METERS, progress.startMeters)
+            intent.putExtra(EXTRA_PROGRESS_TURNAROUND_METERS, progress.turnaroundMeters ?: -1.0)
+            intent.putExtra(EXTRA_PROGRESS_MARK_METERS, progress.marks.map { it.meters }.toDoubleArray())
+            intent.putExtra(EXTRA_PROGRESS_MARK_NAMES, progress.marks.map { it.name }.toTypedArray())
+        }
+        sendBroadcast(intent)
+    }
     private fun publishRouteRibbon(ribbon: RouteRibbonState) {
         sendBroadcast(
             Intent(ACTION_ROUTE_RIBBON_UPDATE)
@@ -1150,6 +1169,14 @@ class TrailForegroundService : Service() {
         const val EXTRA_ROUTE_PREPARATION_STAGE = "route_preparation_stage"
         const val ACTION_GPS_SIGNAL_UPDATE = "com.trailnav.app.GPS_SIGNAL_UPDATE"
         const val EXTRA_GPS_ACCURACY_METERS = "gps_accuracy_meters"
+        const val ACTION_GUIDE_PROGRESS_UPDATE = "com.trailnav.app.GUIDE_PROGRESS_UPDATE"
+        const val EXTRA_PROGRESS_VALID = "guide_progress_valid"
+        const val EXTRA_PROGRESS_TOTAL_METERS = "guide_progress_total_meters"
+        const val EXTRA_PROGRESS_METERS = "guide_progress_meters"
+        const val EXTRA_PROGRESS_START_METERS = "guide_progress_start_meters"
+        const val EXTRA_PROGRESS_TURNAROUND_METERS = "guide_progress_turnaround_meters"
+        const val EXTRA_PROGRESS_MARK_METERS = "guide_progress_mark_meters"
+        const val EXTRA_PROGRESS_MARK_NAMES = "guide_progress_mark_names"
         const val ACTION_ROUTE_RIBBON_UPDATE = "com.trailnav.app.ROUTE_RIBBON_UPDATE"
         const val ACTION_SERVICE_STATE_UPDATE = "com.trailnav.app.SERVICE_STATE_UPDATE"
         const val ACTION_UPDATE_ON_ROUTE_VOICE = "com.trailnav.app.UPDATE_ON_ROUTE_VOICE"

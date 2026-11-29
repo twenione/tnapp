@@ -28,6 +28,7 @@ internal class GuideActivity : AppCompatActivity() {
     private lateinit var routeHeader: TextView
     private lateinit var gpsIndicator: TextView
     private lateinit var routeRibbon: RouteRibbonView
+    private lateinit var routeProgressBar: RouteProgressBarView
     private lateinit var statusCard: LinearLayout
     private lateinit var statusSummary: TextView
     private lateinit var directionLine: TextView
@@ -69,6 +70,9 @@ internal class GuideActivity : AppCompatActivity() {
                     routeRibbon.update(state)
                     updateGpsIndicator(state.accuracyRadiusMeters)
                     renderGuideStatus()
+                }
+                TrailForegroundService.ACTION_GUIDE_PROGRESS_UPDATE -> {
+                    routeProgressBar.updateProgress(routeProgressStateFromIntent(intent))
                 }
                 TrailForegroundService.ACTION_GUIDE_STATUS_UPDATE -> {
                     val waiting = intent.getBooleanExtra(TrailForegroundService.EXTRA_STATUS_WAITING, false)
@@ -167,8 +171,12 @@ internal class GuideActivity : AppCompatActivity() {
             addView(remainingLine, marginParams(top = 8))
             addView(auxiliaryLine, marginParams(top = 8))
         }
+        routeProgressBar = RouteProgressBarView(this).apply {
+            visibility = View.GONE
+        }
         routeRibbon = RouteRibbonView(this).apply {
-            minimumHeight = dp(220)
+            detailed = false
+            minimumHeight = dp(0)
         }
         returnButton = Button(this).apply {
             text = getString(R.string.guide_return_button)
@@ -215,11 +223,14 @@ internal class GuideActivity : AppCompatActivity() {
         controls.addView(endControl, buttonParams())
 
         root.addView(headerRow, marginParams(bottom = 10))
-        root.addView(statusCard, marginParams(bottom = 10))
+        root.addView(statusCard, marginParams(bottom = 6))
+        root.addView(routeProgressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(76)).apply {
+            bottomMargin = dp(8)
+        })
         root.addView(lastSpokenPanel, marginParams(bottom = 10))
         root.addView(
             routeRibbon,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250)).apply {
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(110)).apply {
                 bottomMargin = dp(10)
             },
         )
@@ -255,6 +266,7 @@ internal class GuideActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         val filter = IntentFilter(TrailForegroundService.ACTION_ROUTE_RIBBON_UPDATE).apply {
+            addAction(TrailForegroundService.ACTION_GUIDE_PROGRESS_UPDATE)
             addAction(TrailForegroundService.ACTION_GUIDE_STATUS_UPDATE)
             addAction(TrailForegroundService.ACTION_ROUTE_PREPARATION_UPDATE)
             addAction(TrailForegroundService.ACTION_GPS_SIGNAL_UPDATE)
@@ -280,6 +292,7 @@ internal class GuideActivity : AppCompatActivity() {
     private fun applyServiceState(state: String) {
         if (shouldResetRibbon(lastServiceState, state)) {
             routeRibbon.reset()
+            routeProgressBar.updateProgress(null)
             lastRibbonState = null
             lastStatusWaiting = false
             lastStatusStartupPending = true
@@ -291,6 +304,7 @@ internal class GuideActivity : AppCompatActivity() {
         }
         lastServiceState = state
         if (state != NavigationPreferences.STATE_RUNNING) {
+            routeProgressBar.updateProgress(null)
             lastStatusReturnAvailable = false
             lastSpokenText = null
             renderLastSpokenText()
@@ -313,8 +327,8 @@ internal class GuideActivity : AppCompatActivity() {
         statusSummary.text = resolveGuideText(presentation.summary)
         statusSummary.setTextColor(
             when (presentation.kind) {
-                GuideStatusKind.ON_ROUTE -> 0xff7ee081.toInt()
-                GuideStatusKind.OFF_ROUTE -> 0xffffab40.toInt()
+                GuideStatusKind.ON_ROUTE -> ROUTE_ON_COLOR
+                GuideStatusKind.OFF_ROUTE -> ROUTE_OFF_COLOR
                 GuideStatusKind.WAITING, GuideStatusKind.DIRECTION_CONFIRMING -> Color.WHITE
             },
         )
@@ -330,6 +344,23 @@ internal class GuideActivity : AppCompatActivity() {
         updateRouteHeader()
     }
 
+    private fun routeProgressStateFromIntent(intent: Intent): RouteProgressState? {
+        if (!intent.getBooleanExtra(TrailForegroundService.EXTRA_PROGRESS_VALID, false)) return null
+        val total = intent.getDoubleExtra(TrailForegroundService.EXTRA_PROGRESS_TOTAL_METERS, Double.NaN)
+        val progress = intent.getDoubleExtra(TrailForegroundService.EXTRA_PROGRESS_METERS, Double.NaN)
+        val start = intent.getDoubleExtra(TrailForegroundService.EXTRA_PROGRESS_START_METERS, Double.NaN)
+        val turnaround = intent.getDoubleExtra(TrailForegroundService.EXTRA_PROGRESS_TURNAROUND_METERS, -1.0)
+            .takeIf { it >= 0.0 && it.isFinite() }
+        val positions = intent.getDoubleArrayExtra(TrailForegroundService.EXTRA_PROGRESS_MARK_METERS) ?: return null
+        val names = intent.getStringArrayExtra(TrailForegroundService.EXTRA_PROGRESS_MARK_NAMES) ?: return null
+        if (!total.isFinite() || total <= 0.0 || !progress.isFinite() || !start.isFinite() || positions.size != names.size) {
+            return null
+        }
+        val marks = positions.indices.map { index ->
+            ProgressMark(positions[index], names[index])
+        }
+        return RouteProgressState(total, progress, start, turnaround, marks)
+    }
     private fun renderLastSpokenText() {
         if (!::lastSpokenPanel.isInitialized) return
         lastSpokenLine.text = lastSpokenText.orEmpty()
@@ -461,6 +492,8 @@ internal class GuideActivity : AppCompatActivity() {
     }
 
     companion object {
+        const val ROUTE_ON_COLOR: Int = -8462207
+        const val ROUTE_OFF_COLOR: Int = -21696
         const val EXTRA_START_WITH_PREPARING = "guide_start_with_preparing"
     }
 }
