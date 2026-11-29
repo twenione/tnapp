@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
 import com.trailnav.core.ProgressDirection
+import kotlin.math.abs
 import kotlin.math.max
 
 /** Compact, glanceable route-relative status view for the active navigation screen. */
@@ -30,6 +31,13 @@ class RouteRibbonView @JvmOverloads constructor(
     private var state: RouteRibbonState? = null
     private var preparationStage = RoutePreparationStage.PREPARING
     private var showIdleLabel = true
+    var detailed: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
 
     init {
         backgroundPaint.color = Color.rgb(24, 28, 36)
@@ -72,6 +80,11 @@ class RouteRibbonView @JvmOverloads constructor(
         val current = state
         if (current == null) {
             drawText(canvas, if (showIdleLabel) context.getString(R.string.guidance_waiting) else context.getString(preparationStage.labelRes), left + dp(12f), top + dp(40f), 22f)
+            return
+        }
+
+        if (!detailed) {
+            drawSimple(canvas, current, left, top, right, bottom)
             return
         }
 
@@ -175,6 +188,51 @@ class RouteRibbonView @JvmOverloads constructor(
         }
     }
 
+    private fun drawSimple(
+        canvas: Canvas,
+        current: RouteRibbonState,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+    ) {
+        val centerX = (left + right) / 2f
+        val width = (right - left).coerceAtLeast(1f)
+        val maximumBand = max(current.enterBandMeters, 1.0)
+        val scale = width * 0.40f / maximumBand.toFloat()
+        val bandHalfWidth = (current.enterBandMeters.toFloat() * scale).coerceAtLeast(dp(2f))
+        val ribbonTop = top + dp(42f)
+        val ribbonBottom = bottom - dp(20f)
+        val centerY = (ribbonTop + ribbonBottom) / 2f
+
+        drawText(
+            canvas,
+            context.getString(R.string.ribbon_forward_direction),
+            left + dp(12f),
+            top + dp(24f),
+            14f,
+            Color.WHITE,
+        )
+        bandPaint.color = Color.rgb(74, 139, 202)
+        canvas.drawRect(centerX - bandHalfWidth, ribbonTop, centerX + bandHalfWidth, ribbonBottom, bandPaint)
+        axisPaint.color = Color.WHITE
+        axisPaint.strokeWidth = dp(1.5f)
+        canvas.drawLine(centerX, ribbonTop, centerX, ribbonBottom, axisPaint)
+
+        val dotRadius = dp(7f)
+        val pointX = ribbonPointX(
+            centerX = centerX,
+            signedOffsetMeters = current.signedOffsetMeters.toFloat(),
+            scale = scale,
+            bandHalfWidth = bandHalfWidth,
+            dotRadius = dotRadius,
+            offRoute = current.offRoute,
+            left = left + dp(8f),
+            right = right - dp(8f),
+        )
+        pointPaint.color = if (current.offRoute) GuideActivity.ROUTE_OFF_COLOR else GuideActivity.ROUTE_ON_COLOR
+        canvas.drawCircle(pointX, centerY, dotRadius, pointPaint)
+    }
     private fun drawText(
         canvas: Canvas,
         text: String,
@@ -192,4 +250,24 @@ class RouteRibbonView @JvmOverloads constructor(
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
     private fun sp(value: Float): Float = value * resources.displayMetrics.scaledDensity
+}
+internal fun ribbonPointX(
+    centerX: Float,
+    signedOffsetMeters: Float,
+    scale: Float,
+    bandHalfWidth: Float,
+    dotRadius: Float,
+    offRoute: Boolean,
+    left: Float,
+    right: Float,
+): Float {
+    val rawX = centerX + signedOffsetMeters * scale
+    val clearDistance = bandHalfWidth + dotRadius
+    val separatedX = if (offRoute && abs(rawX - centerX) < clearDistance) {
+        val sign = if (rawX - centerX < 0f) -1f else 1f
+        centerX + sign * clearDistance
+    } else {
+        rawX
+    }
+    return separatedX.coerceIn(left, right)
 }

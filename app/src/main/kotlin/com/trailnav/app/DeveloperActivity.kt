@@ -1,21 +1,50 @@
 package com.trailnav.app
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 internal class DeveloperActivity : AppCompatActivity() {
+    private lateinit var routeRibbon: RouteRibbonView
+    private var receiverRegistered = false
+
+    private val ribbonReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                TrailForegroundService.ACTION_ROUTE_RIBBON_UPDATE ->
+                    routeRibbon.update(routeRibbonStateFromIntent(intent))
+                TrailForegroundService.ACTION_ROUTE_PREPARATION_UPDATE ->
+                    routeRibbon.updatePreparation(
+                        RoutePreparationStage.fromWire(
+                            intent.getStringExtra(TrailForegroundService.EXTRA_ROUTE_PREPARATION_STAGE),
+                        ),
+                    )
+                TrailForegroundService.ACTION_SERVICE_STATE_UPDATE -> {
+                    val state = intent.getStringExtra(TrailForegroundService.EXTRA_SERVICE_STATE)
+                    if (state != NavigationPreferences.STATE_RUNNING) routeRibbon.reset()
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(dp(24), dp(24), dp(24), dp(24))
         }
         content.addView(TextView(this).apply {
-            text = "버전 ${BuildConfig.VERSION_NAME}"
+            text = "버전 " + BuildConfig.VERSION_NAME
             gravity = Gravity.CENTER_VERTICAL
         })
         content.addView(CheckBox(this).apply {
@@ -32,9 +61,65 @@ internal class DeveloperActivity : AppCompatActivity() {
         })
         content.addView(TextView(this).apply {
             text = if (savedRoutes.isEmpty()) "없음" else savedRoutes.joinToString("\n") { route ->
-                "${route.displayName} · sha256:${route.sha256.take(12)} · 점 간격 100m 초과 ${route.wideGapCount ?: "?"}곳 · 지점 ${route.waypointCount ?: "?"}개 · 고도 ${route.elevationReason ?: "?"}"
+                "%s · sha256:%s · 점 간격 100m 초과 %s곳 · 지점 %s개 · 고도 %s".format(
+                    route.displayName,
+                    route.sha256.take(12),
+                    route.wideGapCount ?: "?",
+                    route.waypointCount ?: "?",
+                    route.elevationReason ?: "?",
+                )
             }
         })
-        setContentView(content)
+        content.addView(TextView(this).apply {
+            text = getString(R.string.developer_ribbon_title)
+            gravity = Gravity.CENTER_VERTICAL
+        }, marginParams(top = 20, bottom = 8))
+        routeRibbon = RouteRibbonView(this).apply {
+            detailed = true
+            minimumHeight = dp(250)
+            reset()
+        }
+        content.addView(
+            routeRibbon,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250)),
+        )
+        setContentView(ScrollView(this).apply { addView(content) })
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(TrailForegroundService.ACTION_ROUTE_RIBBON_UPDATE).apply {
+            addAction(TrailForegroundService.ACTION_ROUTE_PREPARATION_UPDATE)
+            addAction(TrailForegroundService.ACTION_SERVICE_STATE_UPDATE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(ribbonReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(ribbonReceiver, filter)
+        }
+        receiverRegistered = true
+        startService(
+            Intent(this, TrailForegroundService::class.java)
+                .setAction(TrailForegroundService.ACTION_QUERY_SERVICE_STATE),
+        )
+    }
+
+    override fun onStop() {
+        if (receiverRegistered) {
+            unregisterReceiver(ribbonReceiver)
+            receiverRegistered = false
+        }
+        super.onStop()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun marginParams(top: Int = 0, bottom: Int = 0) = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+    ).apply {
+        topMargin = dp(top)
+        bottomMargin = dp(bottom)
     }
 }
