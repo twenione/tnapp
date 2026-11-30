@@ -29,15 +29,12 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
 import androidx.appcompat.widget.PopupMenu
-import androidx.appcompat.widget.SwitchCompat
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -227,7 +224,7 @@ class MainActivity : AppCompatActivity() {
             compoundDrawableTintList = ContextCompat.getColorStateList(this@MainActivity, R.color.tn_text)
             compoundDrawablePadding = dp(4f)
             UiKit.styleButton(this, UiKit.ButtonStyle.NEUTRAL_OUTLINE, UiMetrics.ButtonSize.SMALL)
-            setOnClickListener { showEventSettingsDialog() }
+            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         })
         val importButton = Button(this).apply {
             text = getString(R.string.main_import_gpx)
@@ -521,19 +518,33 @@ class MainActivity : AppCompatActivity() {
         val presentation = RouteDetailsFormatter.present(currentRoute)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20f), dp(8f), dp(20f), dp(8f))
+            setPadding(dp(20f), dp(8f), dp(20f), dp(20f))
         }
         content.addView(UiKit.sheetHandle(this))
         content.addView(TextView(this).apply {
+            text = getString(R.string.route_menu_details)
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        content.addView(TextView(this).apply {
             text = presentation.title
             UiKit.applyText(this, UiKit.TextRole.SHEET_TITLE)
-            setPadding(0, 0, 0, dp(8f))
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(14f)
         })
-        presentation.rows.forEach { detailRow ->
+
+        val valuesCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16f), 0, dp(16f), 0)
+            background = UiKit.cardBackground(this@MainActivity, selected = false)
+        }
+        presentation.rows.forEachIndexed { index, detailRow ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(8f), 0, dp(8f))
+                setPadding(0, dp(12f), 0, dp(12f))
             }
             row.addView(TextView(this).apply {
                 text = getString(detailRow.labelResourceId)
@@ -545,55 +556,82 @@ class MainActivity : AppCompatActivity() {
                     is RouteDetailValue.Literal -> value.text
                 }
                 UiKit.applyText(this, UiKit.TextRole.BODY)
-                gravity = Gravity.END
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                maxLines = 2
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            content.addView(row)
+            valuesCard.addView(row)
+            if (index < presentation.rows.lastIndex) {
+                valuesCard.addView(View(this).apply {
+                    setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.tn_divider))
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1f)))
+            }
         }
+        content.addView(valuesCard)
         if (presentation.warnings.isNotEmpty()) {
-            content.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            val warningBox = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14f), dp(14f), dp(14f), dp(14f))
                 background = GradientDrawable().apply {
                     cornerRadius = dp(UiMetrics.RADIUS_CARD_DP.toFloat()).toFloat()
                     setColor(ContextCompat.getColor(this@MainActivity, R.color.tn_warn_tint))
                 }
+                addView(ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_error)
+                    imageTintList = ContextCompat.getColorStateList(this@MainActivity, R.color.tn_warn)
+                }, LinearLayout.LayoutParams(dp(22f), dp(22f)))
+                val warningText = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                }
                 presentation.warnings.forEach { warning ->
-                    addView(TextView(this@MainActivity).apply {
+                    warningText.addView(TextView(this@MainActivity).apply {
                         text = getString(warning.resourceId, *warning.arguments.toTypedArray())
-                        UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_warn)
+                        UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_warn_text)
                     })
                 }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(8f)
-            })
+                addView(warningText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(12f)
+                })
+            }
+            content.addView(warningBox, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(14f) })
         }
+
+        lateinit var dialog: AlertDialog
+        val buttonRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        buttonRow.addView(Button(this).apply {
+            text = getString(R.string.main_view_map)
+            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.MEDIUM)
+            setOnClickListener {
+                openRouteInMap(currentRoute)
+                dialog.dismiss()
+            }
+        }, LinearLayout.LayoutParams(0, dp(UiMetrics.ButtonSize.MEDIUM.heightDp.toFloat()), 3f))
+        buttonRow.addView(Button(this).apply {
+            text = getString(R.string.route_detail_close)
+            UiKit.styleButton(this, UiKit.ButtonStyle.GRAY, UiMetrics.ButtonSize.MEDIUM)
+            setOnClickListener { dialog.dismiss() }
+        }, LinearLayout.LayoutParams(0, dp(UiMetrics.ButtonSize.MEDIUM.heightDp.toFloat()), 2f).apply {
+            marginStart = dp(12f)
+        })
+        content.addView(buttonRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(16f) })
+
         val scroll = ScrollView(this).apply {
-            isFillViewport = true
+            isFillViewport = false
             addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setView(scroll)
-            .setNegativeButton(getString(R.string.route_detail_close), null)
-            .setPositiveButton(getString(R.string.main_view_map)) { _, _ -> openRouteInMap(currentRoute) }
-            .create()
-        dialog.window?.apply {
-            setGravity(Gravity.BOTTOM)
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        dialog.setOnShowListener {
-            UiKit.applyBottomSheet(dialog)
-            UiKit.styleButton(
-                dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE),
-                UiKit.ButtonStyle.GRAY,
-                UiMetrics.ButtonSize.MEDIUM,
-            )
-            UiKit.styleButton(
-                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE),
-                UiKit.ButtonStyle.OUTLINE,
-                UiMetrics.ButtonSize.MEDIUM,
-            )
-        }
+        dialog = AlertDialog.Builder(this).setView(scroll).create()
+        dialog.setOnShowListener { UiKit.applyBottomSheet(dialog) }
         dialog.show()
+        dialog.setCanceledOnTouchOutside(true)
     }
 
     private fun routeWithClosedValue(route: SavedRoute): SavedRoute {
@@ -808,156 +846,6 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             null
         }
-    }
-
-    private fun showEventSettingsDialog() {
-        if (isFinishing || isDestroyed) return
-        val currentSettings = NavigationPreferences.eventSettings(this)
-        val checked = EventSettingsUi.checkedItems(currentSettings)
-        val onDemandEnabled = SwitchCompat(this).apply {
-            text = getString(R.string.shake_route_status)
-            isChecked = NavigationPreferences.onDemandEnabled(this@MainActivity)
-            UiKit.styleSwitch(this)
-        }
-        val responseModes = DistanceTimeMode.values()
-        val responseModeGroup = RadioGroup(this).apply {
-            orientation = RadioGroup.VERTICAL
-            responseModes.forEach { mode ->
-                val label = when (mode) {
-                    DistanceTimeMode.Both -> getString(R.string.distance_and_time)
-                    DistanceTimeMode.DistanceOnly -> getString(R.string.distance_only)
-                    DistanceTimeMode.TimeOnly -> getString(R.string.time_only)
-                }
-                addView(RadioButton(this@MainActivity).apply {
-                    id = mode.ordinal + 1
-                    text = label
-                })
-            }
-            check(NavigationPreferences.onDemandResponseMode(this@MainActivity).ordinal + 1)
-        }
-        val eventSwitches = EventSettingsUi.labels { getString(it) }.mapIndexed { index, label ->
-            SwitchCompat(this).apply {
-                text = label
-                isChecked = checked[index]
-                UiKit.styleSwitch(this)
-            }
-        }
-        val tapCounter = TapCounter(target = 7)
-        var settingsDialog: androidx.appcompat.app.AlertDialog? = null
-        val density = resources.displayMetrics.density
-        val horizontalPadding = (20 * density).roundToInt()
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(horizontalPadding, 0, horizontalPadding, 0)
-        }
-        fun addHeading(text: String) {
-            content.addView(TextView(this).apply {
-                this.text = text
-                UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text_sub)
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(0, (8 * density).roundToInt(), 0, (4 * density).roundToInt())
-            })
-        }
-        fun addStartAppliesNote() {
-            content.addView(TextView(this).apply {
-                text = getString(R.string.settings_start_applies)
-                UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
-            })
-        }
-
-        addHeading(getString(R.string.event_settings_heading))
-        addStartAppliesNote()
-        eventSwitches.forEach { content.addView(it) }
-
-        addHeading(getString(R.string.settings_beacon_heading))
-        val voiceControls = OnRouteVoiceControls(
-            context = this,
-            isGuidanceActive = { NavigationPreferences.state(this) != NavigationPreferences.STATE_IDLE },
-            onActiveSelectionChanged = { sendServiceAction(TrailForegroundService.ACTION_UPDATE_ON_ROUTE_VOICE, "ui") },
-        )
-        voiceControls.render()
-        content.addView(voiceControls.view)
-        content.addView(TextView(this).apply {
-            text = getString(R.string.settings_beacon_note)
-            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
-        })
-
-        addHeading(getString(R.string.settings_shake_heading))
-        addStartAppliesNote()
-        content.addView(onDemandEnabled)
-        content.addView(responseModeGroup)
-
-        content.addView(TextView(this).apply {
-            text = getString(R.string.settings_open_records)
-            minHeight = dp(48f)
-            gravity = Gravity.CENTER_VERTICAL
-            UiKit.applyText(this, UiKit.TextRole.BODY)
-            setPadding((8 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt())
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, SessionExportActivity::class.java))
-            }
-        })
-        content.addView(TextView(this).apply {
-            text = getString(R.string.settings_open_first_run)
-            minHeight = dp(48f)
-            gravity = Gravity.CENTER_VERTICAL
-            UiKit.applyText(this, UiKit.TextRole.BODY)
-            setPadding((8 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt())
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, FirstRunActivity::class.java))
-            }
-        })
-        content.addView(TextView(this).apply {
-            text = getString(R.string.app_about_version, BuildConfig.VERSION_NAME)
-            UiKit.applyText(this, UiKit.TextRole.SMALL, R.color.tn_text_sub)
-            setPadding((8 * density).roundToInt(), (12 * density).roundToInt(), (8 * density).roundToInt(), (8 * density).roundToInt())
-            setOnClickListener {
-                if (tapCounter.tap()) {
-                    startActivity(Intent(this@MainActivity, DeveloperActivity::class.java))
-                    settingsDialog?.dismiss()
-                }
-            }
-        })
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(content)
-        }
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.main_guidance_settings))
-            .setView(scroll)
-            .setNegativeButton(getString(R.string.common_cancel), null)
-            .setNeutralButton(getString(R.string.settings_reset_defaults), null)
-            .setPositiveButton(getString(R.string.common_save)) { _, _ ->
-                eventSwitches.forEachIndexed { index, switch -> checked[index] = switch.isChecked }
-                NavigationSettingsUi.resolveDialogSelection(
-                    eventChecked = checked,
-                    onDemandEnabled = onDemandEnabled.isChecked,
-                    imuCollectEnabled = NavigationPreferences.imuCollectEnabled(this),
-                    accepted = true,
-                    onDemandResponseMode = responseModes.firstOrNull {
-                        it.ordinal + 1 == responseModeGroup.checkedRadioButtonId
-                    } ?: DistanceTimeMode.Both,
-                )?.let { selection ->
-                    NavigationPreferences.saveEventSettings(this, selection.eventSettings)
-                    NavigationPreferences.saveOnDemandEnabled(this, selection.onDemandEnabled)
-                    NavigationPreferences.saveImuCollectEnabled(this, selection.imuCollectEnabled)
-                    NavigationPreferences.saveOnDemandResponseMode(this, selection.onDemandResponseMode)
-                    status.text = getString(R.string.settings_saved)
-                }
-            }
-            .setCancelable(true)
-            .create()
-        settingsDialog = dialog
-        dialog.setOnDismissListener { tapCounter.reset() }
-        dialog.setOnShowListener {
-            dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
-                val defaults = NavigationSettingsUi.resetToDefaults(checked)
-                onDemandEnabled.isChecked = defaults.onDemandEnabled
-                responseModeGroup.check(defaults.onDemandResponseMode.ordinal + 1)
-                eventSwitches.forEachIndexed { index, switch -> switch.isChecked = checked[index] }
-            }
-        }
-        dialog.show()
     }
 
     private fun sendServiceAction(action: String, source: String) {

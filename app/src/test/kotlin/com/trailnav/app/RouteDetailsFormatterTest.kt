@@ -78,9 +78,10 @@ class RouteDetailsFormatterTest {
         val route = route(waypointCount = null, addedAt = 0L, originalFileName = null)
         val rows = RouteDetailsFormatter.present(route, TimeZone.getTimeZone("UTC")).rows
 
+        assertEquals(5, rows.size)
+        assertEquals(false, rows.any { it.labelResourceId == R.string.route_detail_label_imported_date })
         assertEquals(R.string.route_detail_unknown, (rows[3].value as RouteDetailValue.Resource).resourceId)
         assertEquals(R.string.route_detail_unknown, (rows[4].value as RouteDetailValue.Resource).resourceId)
-        assertEquals(R.string.route_detail_unknown, (rows[5].value as RouteDetailValue.Resource).resourceId)
         assertEquals(
             R.string.route_detail_waypoints_none,
             (RouteDetailsFormatter.present(route(waypointCount = 0)).rows[3].value as RouteDetailValue.Resource).resourceId,

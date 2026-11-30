@@ -9,13 +9,13 @@ class EventSettingsUiTest {
     @Test
     fun labelsAppearInE1ThroughE8Order() {
         val expectedLabels = listOf(
-            "이정표 (1km마다)",
-            "경과 시간 (1시간마다)",
-            "남은 거리 (2·1·0.5km)",
-            "정점 도착 예고",
-            "고도 통과 (100m마다)",
-            "지점 접근 (이름 있는 지점)",
-            "일몰 안내 (안전 안내)",
+            "1 km마다 걸은 거리",
+            "1시간마다 걸은 시간",
+            "남은 거리 (2·1·0.5 km)",
+            "봉우리 도착 예고",
+            "고도 100 m마다",
+            "이름 있는 지점 접근",
+            "일몰 · 일출",
             "일출 안내",
         )
         val resourceNames = listOf(

@@ -745,36 +745,50 @@ internal class GuideActivity : AppCompatActivity() {
     }
 
     private fun showToneSheet() {
-        val density = resources.displayMetrics.density
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(12))
+            setPadding(dp(20), dp(8), dp(20), dp(20))
         }
         content.addView(UiKit.sheetHandle(this))
         content.addView(TextView(this).apply {
             text = getString(R.string.guide_tone_sheet_title)
             UiKit.applyText(this, UiKit.TextRole.SHEET_TITLE)
-            setPadding(0, 0, 0, dp(8))
         })
         content.addView(TextView(this).apply {
             text = getString(R.string.guide_tone_sheet_description)
-            UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text_sub)
-            setPadding(0, 0, 0, dp(8))
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
         })
+        (content.getChildAt(content.childCount - 1).layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(12)
         val currentSeconds = NavigationPreferences.voice(this).intervalSeconds
         lateinit var dialog: AlertDialog
-        VoiceSelectionUi.INTERVAL_CHOICES.forEach { (seconds, labelResource) ->
+        VoiceSelectionUi.INTERVAL_CHOICES.forEachIndexed { index, (seconds, labelResource) ->
             val selected = VoiceSelectionUi.intervalSelected(currentSeconds, seconds)
-            content.addView(Button(this).apply {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(56)
+                setPadding(dp(20), 0, dp(20), 0)
+                background = UiKit.cardBackground(this@GuideActivity, selected)
+                isClickable = true
+                isFocusable = true
                 val label = getString(labelResource)
-                text = if (selected) "✓ $label" else label
-                UiKit.styleButton(
-                    this,
-                    if (selected) UiKit.ButtonStyle.PRIMARY else UiKit.ButtonStyle.NEUTRAL_OUTLINE,
-                    UiMetrics.ButtonSize.LARGE,
-                )
-                maxLines = 2
                 contentDescription = if (selected) getString(R.string.item_selected, label) else label
+                addView(TextView(this@GuideActivity).apply {
+                    text = label
+                    maxLines = 2
+                    UiKit.applyText(
+                        this,
+                        UiKit.TextRole.LIST_NAME,
+                        if (selected) R.color.tn_primary_dark else R.color.tn_text,
+                    )
+                    setTypeface(typeface, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(ImageView(this@GuideActivity).apply {
+                    setImageResource(R.drawable.ic_check)
+                    imageTintList = ContextCompat.getColorStateList(this@GuideActivity, R.color.tn_primary)
+                    visibility = if (selected) View.VISIBLE else View.GONE
+                    layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+                })
                 setOnClickListener {
                     val selection = GuideStatusText.toneSelection(seconds)
                     NavigationPreferences.saveVoice(
@@ -787,25 +801,18 @@ internal class GuideActivity : AppCompatActivity() {
                     sendServiceAction(TrailForegroundService.ACTION_UPDATE_ON_ROUTE_VOICE)
                     dialog.dismiss()
                 }
-            }, LinearLayout.LayoutParams(
+            }
+            content.addView(row, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(UiMetrics.ButtonSize.LARGE.heightDp),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
-                bottomMargin = (4 * density).roundToInt()
+                if (index < VoiceSelectionUi.INTERVAL_CHOICES.lastIndex) bottomMargin = dp(8)
             })
         }
         val scroll = ScrollView(this).apply { addView(content) }
-        dialog = AlertDialog.Builder(this)
-            .setView(scroll)
-            .setNegativeButton(getString(R.string.common_cancel), null)
-            .create()
+        dialog = AlertDialog.Builder(this).setView(scroll).create()
         dialog.setOnShowListener {
             UiKit.applyBottomSheet(dialog)
-            UiKit.styleButton(
-                dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE),
-                UiKit.ButtonStyle.GRAY,
-                UiMetrics.ButtonSize.SMALL,
-            )
         }
         dialog.show()
         dialog.setCanceledOnTouchOutside(true)

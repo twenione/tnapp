@@ -131,6 +131,7 @@ internal object UiKit {
         val primaryDark = color(context, R.color.tn_primary_dark)
         val primaryTint = color(context, R.color.tn_primary_tint)
         val surface = color(context, R.color.tn_surface)
+        val background = color(context, R.color.tn_bg)
         val border = color(context, R.color.tn_border)
         val text = color(context, R.color.tn_text)
         val disabled = color(context, R.color.tn_switch_off)
@@ -141,7 +142,7 @@ internal object UiKit {
         }
         val pressed = roundedShape(primaryTint, primaryDark, dp(context, UiMetrics.BORDER_SELECTED_DP), radius)
         val states = StateListDrawable().apply {
-            addState(intArrayOf(-android.R.attr.state_enabled), roundedShape(surface, disabled, dp(context, UiMetrics.BORDER_DP), radius))
+            addState(intArrayOf(-android.R.attr.state_enabled), roundedShape(background, disabled, dp(context, UiMetrics.BORDER_DP), radius))
             addState(intArrayOf(android.R.attr.state_pressed), pressed)
             addState(intArrayOf(), normal)
         }
