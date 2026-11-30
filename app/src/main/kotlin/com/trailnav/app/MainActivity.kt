@@ -26,6 +26,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.RadioButton
@@ -52,6 +53,7 @@ import com.google.android.gms.location.LocationSettingsRequest
 import com.google.android.gms.location.LocationSettingsStatusCodes
 import com.google.android.gms.location.Priority
 import java.security.MessageDigest
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Minimal route list/import screen for Phase 2; maps and turn previews are later phases. */
@@ -190,9 +192,17 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
         }
         status = TextView(this).apply {
-            text = getString(R.string.main_import_route_prompt)
+            text = ""
+            visibility = View.GONE
             UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
         }
+        status.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                status.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -237,10 +247,21 @@ class MainActivity : AppCompatActivity() {
             onRouteClick = ::selectSavedRoute
             onMenuClick = { anchor, route -> showRouteMenu(anchor, route) }
         }
-        val emptyState = TextView(this).apply {
-            text = getString(R.string.main_import_route_prompt)
-            UiKit.applyText(this, UiKit.TextRole.SHEET_TITLE)
+        val emptyState = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            addView(TextView(this@MainActivity).apply {
+                text = getString(R.string.main_import_route_prompt)
+                UiKit.applyText(this, UiKit.TextRole.SHEET_TITLE)
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(TextView(this@MainActivity).apply {
+                text = getString(R.string.main_empty_hint)
+                UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12f)
+            })
         }
         val list = ListView(this).apply {
             adapter = routeListAdapter
@@ -396,7 +417,7 @@ class MainActivity : AppCompatActivity() {
             selectedSavedRoute = replacement
             selectedRoute = replacement?.let { Uri.parse(it.uri) }
             when {
-                replacement == null -> status.text = getString(R.string.main_import_route_prompt)
+                replacement == null -> status.text = ""
                 !RouteCatalog.isReadable(this, replacement) -> status.text = getString(R.string.saved_route_permission_missing)
             }
         }
@@ -1064,44 +1085,132 @@ class MainActivity : AppCompatActivity() {
 
     private fun showStartModeDialog() {
         if (!canContinueStartFlow() || isFinishing || isDestroyed) return
+        val route = selectedSavedRoute ?: return
         lateinit var dialog: AlertDialog
+        var selectedRoundTrip = false
+        lateinit var startButton: Button
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20f), dp(8f), dp(20f), dp(12f))
+            setPadding(dp(20f), dp(8f), dp(20f), dp(20f))
         }
         content.addView(UiKit.sheetHandle(this))
         content.addView(TextView(this).apply {
-            text = getString(R.string.start_mode_title)
+            text = route.displayName
             UiKit.applyText(this, UiKit.TextRole.SHEET_TITLE)
-            setPadding(0, 0, 0, dp(8f))
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
         })
-        content.addView(Button(this).apply {
-            text = getString(R.string.start_mode_one_way)
-            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.LARGE)
+        content.addView(TextView(this).apply {
+            text = String.format(Locale.US, "%.1f km", route.lengthMeters / 1_000.0)
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(4f)
+        })
+        content.addView(TextView(this).apply {
+            text = getString(R.string.start_mode_question)
+            UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text_sub)
+            typeface = android.graphics.Typeface.create(typeface, android.graphics.Typeface.BOLD)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(16f)
+        })
+
+        fun choiceCard(
+            iconRes: Int,
+            titleRes: Int,
+            descriptionRes: Int,
+        ): Pair<LinearLayout, ImageView> {
+            val icon = ImageView(this).apply {
+                setImageResource(iconRes)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            val title = getString(titleRes)
+            val description = getString(descriptionRes)
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(72f)
+                setPadding(dp(16f), dp(12f), dp(16f), dp(12f))
+                isClickable = true
+                isFocusable = true
+                contentDescription = listOf(title, description).joinToString(", ")
+                addView(icon, LinearLayout.LayoutParams(dp(28f), dp(28f)).apply {
+                    marginEnd = dp(16f)
+                })
+                val textColumn = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(TextView(this@MainActivity).apply {
+                        text = title
+                        UiKit.applyText(this, UiKit.TextRole.LIST_NAME)
+                    })
+                    addView(TextView(this@MainActivity).apply {
+                        text = description
+                        UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
+                    })
+                }
+                addView(textColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            return card to icon
+        }
+
+        val (oneWayCard, oneWayIcon) = choiceCard(
+            R.drawable.ic_route_one_way,
+            R.string.start_mode_one_way_title,
+            R.string.start_mode_one_way_desc,
+        )
+        val (roundTripCard, roundTripIcon) = choiceCard(
+            R.drawable.ic_route_round_trip,
+            R.string.start_mode_round_trip_title,
+            R.string.start_mode_round_trip_desc,
+        )
+        content.addView(oneWayCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(12f)
+        })
+        content.addView(roundTripCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(12f)
+        })
+
+        startButton = Button(this).apply {
+            UiKit.styleButton(this, UiKit.ButtonStyle.PRIMARY, UiMetrics.ButtonSize.LARGE)
             maxLines = 2
             setOnClickListener {
-                startNavigation(roundTripEnabled = false)
+                startNavigation(roundTripEnabled = selectedRoundTrip)
                 dialog.dismiss()
             }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(UiMetrics.ButtonSize.LARGE.heightDp.toFloat())).apply {
-            bottomMargin = dp(8f)
+        }
+        content.addView(startButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(UiMetrics.ButtonSize.LARGE.heightDp.toFloat())).apply {
+            topMargin = dp(16f)
         })
-        content.addView(Button(this).apply {
-            text = getString(R.string.start_mode_round_trip)
-            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.LARGE)
-            maxLines = 2
-            setOnClickListener {
-                startNavigation(roundTripEnabled = true)
-                dialog.dismiss()
-            }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(UiMetrics.ButtonSize.LARGE.heightDp.toFloat())).apply {
-            bottomMargin = dp(8f)
-        })
-        content.addView(Button(this).apply {
-            text = getString(R.string.common_cancel)
-            UiKit.styleButton(this, UiKit.ButtonStyle.GRAY, UiMetrics.ButtonSize.SMALL)
-            setOnClickListener { dialog.cancel() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)))
+
+        fun renderSelection() {
+            oneWayCard.background = UiKit.cardBackground(this, selected = !selectedRoundTrip)
+            roundTripCard.background = UiKit.cardBackground(this, selected = selectedRoundTrip)
+            oneWayIcon.imageTintList = ContextCompat.getColorStateList(
+                this,
+                if (selectedRoundTrip) R.color.tn_text_sub else R.color.tn_primary,
+            )
+            roundTripIcon.imageTintList = ContextCompat.getColorStateList(
+                this,
+                if (selectedRoundTrip) R.color.tn_primary else R.color.tn_text_sub,
+            )
+            val oneWayDescription = listOf(
+                getString(R.string.start_mode_one_way_title),
+                getString(R.string.start_mode_one_way_desc),
+            ).joinToString(", ")
+            val roundTripDescription = listOf(
+                getString(R.string.start_mode_round_trip_title),
+                getString(R.string.start_mode_round_trip_desc),
+            ).joinToString(", ")
+            oneWayCard.contentDescription = if (selectedRoundTrip) oneWayDescription else
+                getString(R.string.item_selected, oneWayDescription)
+            roundTripCard.contentDescription = if (selectedRoundTrip)
+                getString(R.string.item_selected, roundTripDescription) else roundTripDescription
+            startButton.text = getString(
+                if (selectedRoundTrip) R.string.start_mode_start_round_trip else R.string.start_mode_start_one_way,
+            )
+        }
+        oneWayCard.setOnClickListener { selectedRoundTrip = false; renderSelection() }
+        roundTripCard.setOnClickListener { selectedRoundTrip = true; renderSelection() }
+        renderSelection()
 
         dialog = AlertDialog.Builder(this)
             .setView(content)
@@ -1112,7 +1221,23 @@ class MainActivity : AppCompatActivity() {
             if (startModeDialog === dialog) startModeDialog = null
             if (startFlowInProgress) finishStartFlow()
         }
-        dialog.setOnShowListener { UiKit.applyBottomSheet(dialog) }
+        dialog.setOnShowListener {
+            UiKit.applyBottomSheet(dialog)
+            dialog.window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }
+            ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+                val safeInsets = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+                )
+                view.setPadding(
+                    dp(20f) + safeInsets.left,
+                    dp(8f),
+                    dp(20f) + safeInsets.right,
+                    dp(20f) + safeInsets.bottom,
+                )
+                insets
+            }
+            ViewCompat.requestApplyInsets(content)
+        }
         dialog.show()
         dialog.setCanceledOnTouchOutside(true)
     }
