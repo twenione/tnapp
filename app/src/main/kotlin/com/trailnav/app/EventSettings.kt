@@ -20,6 +20,8 @@ internal enum class GuideEvent(
     SUNRISE("E8", R.string.event_sunrise, true),
 }
 
+internal data class EventRow(@StringRes val labelRes: Int, val events: List<GuideEvent>)
+
 /** Immutable E1–E8 selection, independent of Android preferences and views. */
 internal class EventSettings private constructor(
     private val enabledByEvent: Map<GuideEvent, Boolean>,
@@ -83,6 +85,23 @@ internal fun guideConfigFor(eventSettings: EventSettings, roundTripEnabled: Bool
 
 /** Pure dialog mapping keeps the Android multi-choice UI easy to verify. */
 internal object EventSettingsUi {
+    // E8 event_sunrise remains part of GuideEvent identity, while the UI combines it with sunset.
+    val rows: List<EventRow> = listOf(
+        EventRow(R.string.event_remaining, listOf(GuideEvent.REMAINING)),
+        EventRow(R.string.event_slope, listOf(GuideEvent.SLOPE)),
+        EventRow(R.string.event_waypoint, listOf(GuideEvent.WAYPOINT)),
+        EventRow(R.string.event_sunset, listOf(GuideEvent.SUNSET, GuideEvent.SUNRISE)),
+        EventRow(R.string.event_milestone, listOf(GuideEvent.MILESTONE)),
+        EventRow(R.string.event_elapsed, listOf(GuideEvent.ELAPSED)),
+        EventRow(R.string.event_elevation, listOf(GuideEvent.ELEVATION)),
+    )
+
+    fun rowChecked(settings: EventSettings, row: EventRow): Boolean =
+        row.events.any { settings[it] }
+
+    fun withRowEnabled(settings: EventSettings, row: EventRow, enabled: Boolean): EventSettings =
+        row.events.fold(settings) { updated, event -> updated.withEnabled(event, enabled) }
+
     fun labels(resolve: (Int) -> String): List<String> = GuideEvent.values().map { event -> resolve(event.labelRes) }
 
     fun checkedItems(settings: EventSettings): BooleanArray = settings.toCheckedItems()

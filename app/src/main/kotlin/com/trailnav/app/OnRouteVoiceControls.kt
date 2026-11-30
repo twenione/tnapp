@@ -12,9 +12,12 @@ internal class OnRouteVoiceControls(
     private val onActiveSelectionChanged: () -> Unit,
 ) {
     val view = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-    private val buttons = VoiceSelectionUi.INTERVAL_CHOICES.map { (seconds, label) ->
+    private val choices = VoiceSelectionUi.INTERVAL_CHOICES
+    private val buttons = choices.mapIndexed { index, (seconds, label) ->
         Button(context).apply {
             text = context.getString(label)
+            minWidth = 0
+            minimumWidth = 0
             setOnClickListener {
                 val enabled = seconds > 0L
                 NavigationPreferences.saveVoice(
@@ -27,7 +30,12 @@ internal class OnRouteVoiceControls(
                 if (isGuidanceActive()) onActiveSelectionChanged()
             }
         }.also { button ->
-            view.addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            view.addView(
+                button,
+                LinearLayout.LayoutParams(0, UiKit.dp(context, UiMetrics.CHIP_HEIGHT_DP), 1f).apply {
+                    if (index < choices.lastIndex) marginEnd = UiKit.dp(context, 8)
+                },
+            )
         } to seconds
     }
 
@@ -35,8 +43,7 @@ internal class OnRouteVoiceControls(
         val selectedSeconds = NavigationPreferences.voice(view.context).intervalSeconds
         buttons.forEach { (button, seconds) ->
             val selected = VoiceSelectionUi.intervalSelected(selectedSeconds, seconds)
-            val label = button.text.toString().removePrefix("✓ ")
-            button.text = if (selected) "✓ $label" else label
+            val label = button.text.toString()
             UiKit.styleChip(button, selected)
             button.contentDescription = if (selected) view.context.getString(R.string.item_selected, label) else label
         }

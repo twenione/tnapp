@@ -42,8 +42,6 @@ internal object RouteDetailsFormatter {
             route.waypointCount > 0 -> resource(R.string.route_detail_waypoints_count, route.waypointCount)
             else -> resource(R.string.route_detail_unknown)
         }
-        val dateValue = importedDate?.let { resource(R.string.route_detail_plain_value, it) }
-            ?: resource(R.string.route_detail_unknown)
         val originalNameValue = route.originalFileName?.let(RouteDetailValue::Literal)
             ?: resource(R.string.route_detail_unknown)
         val warnings = buildList {
@@ -56,17 +54,26 @@ internal object RouteDetailsFormatter {
         }
         return RouteDetailsPresentation(
             title = route.displayName,
-            rows = listOf(
-                RouteDetailRow(
-                    R.string.route_detail_label_length,
-                    resource(R.string.route_detail_length, String.format(Locale.US, "%.2f", route.lengthMeters / 1_000.0)),
-                ),
-                RouteDetailRow(R.string.route_detail_label_shape, resource(shapeResource)),
-                RouteDetailRow(R.string.route_detail_label_elevation, resource(elevationResource)),
-                RouteDetailRow(R.string.route_detail_label_waypoints, waypointValue),
-                RouteDetailRow(R.string.route_detail_label_imported_date, dateValue),
-                RouteDetailRow(R.string.route_detail_label_original_name, originalNameValue),
-            ),
+            rows = buildList {
+                add(
+                    RouteDetailRow(
+                        R.string.route_detail_label_length,
+                        resource(R.string.route_detail_length, String.format(Locale.US, "%.2f", route.lengthMeters / 1_000.0)),
+                    ),
+                )
+                add(RouteDetailRow(R.string.route_detail_label_shape, resource(shapeResource)))
+                add(RouteDetailRow(R.string.route_detail_label_elevation, resource(elevationResource)))
+                add(RouteDetailRow(R.string.route_detail_label_waypoints, waypointValue))
+                importedDate?.let { date ->
+                    add(
+                        RouteDetailRow(
+                            R.string.route_detail_label_imported_date,
+                            resource(R.string.route_detail_plain_value, date),
+                        ),
+                    )
+                }
+                add(RouteDetailRow(R.string.route_detail_label_original_name, originalNameValue))
+            },
             warnings = warnings,
         )
     }
