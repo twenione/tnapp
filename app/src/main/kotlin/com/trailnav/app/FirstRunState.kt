@@ -19,3 +19,6 @@ internal fun permissionRowState(
 
 internal fun shouldShowFirstRun(firstRunDone: Boolean, serviceState: String?): Boolean =
     !firstRunDone && screenFor(serviceState) == AppScreen.HOME
+
+internal fun firstUndoneRow(done: List<Boolean>): Int? =
+    done.indexOfFirst { !it }.takeIf { it >= 0 }

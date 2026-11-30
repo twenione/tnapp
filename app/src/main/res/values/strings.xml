@@ -7,6 +7,7 @@
     <string name="main_gpx_read_failed">GPX를 읽을 수 없습니다</string>
     <string name="main_route_file_read_failed">경로 파일을 읽을 수 없습니다. GPX 파일을 선택하세요.</string>
     <string name="main_import_route_prompt">경로를 가져오세요</string>
+    <string name="main_empty_hint">아래 버튼으로 GPX 파일을 골라 주세요</string>
     <string name="main_export_sessions">기록 내보내기</string>
     <string name="main_start_guidance">안내 시작</string>
     <string name="main_view_map">지도에서 보기</string>
@@ -50,7 +51,7 @@
     <string name="first_run_button_heard">들렸어요</string>
     <string name="first_run_lock_screen_note">잠금 화면에 알림이 안 보이면 휴대폰 설정 › 잠금 화면 › 알림에서 켜 주세요.</string>
     <string name="first_run_start">시작하기</string>
-    <string name="first_run_consent_note">시작하면 개인정보처리방침에 동의하게 됩니다</string>
+    <string name="first_run_privacy_note">위치와 안내 기록은 이 폰에만 저장돼요. 기록은 직접 ‘기록 보내기’를 할 때만 밖으로 나가요.</string>
     <string name="first_run_sound_sample">트레일큐 소리 확인입니다. 이 소리가 들리면 산에서도 안내를 들을 수 있어요.</string>
     <string name="first_run_sound_unavailable">이 폰에서 음성을 쓸 수 없어요. 휴대폰 설정에서 음성 출력을 확인해 주세요.</string>
     <string name="first_run_settings_unavailable">설정 화면을 열 수 없어요</string>
@@ -216,8 +217,12 @@
     <string name="guide_progress_accessibility">경로 진행 %1$d퍼센트</string>
     <string name="developer_ribbon_title">안내 중 리본 (현장 점검용)</string>
     <string name="start_location_off">위치를 켜야 안내를 받을 수 있어요</string>
-    <string name="start_mode_title">어떻게 안내할까요?</string>
-    <string name="start_mode_one_way">편도 · 도착지까지 한 번</string>
-    <string name="start_mode_round_trip">왕복 · 갔다가 출발지로 돌아와요</string>
+    <string name="start_mode_question">이번에는 어떻게 걸으시나요?</string>
+    <string name="start_mode_one_way_title">편도</string>
+    <string name="start_mode_one_way_desc">출발지에서 도착지까지</string>
+    <string name="start_mode_round_trip_title">왕복</string>
+    <string name="start_mode_round_trip_desc">끝까지 갔다가 출발지로 돌아오기</string>
+    <string name="start_mode_start_one_way">편도로 안내 시작</string>
+    <string name="start_mode_start_round_trip">왕복으로 안내 시작</string>
     <string name="route_import_already_exists">이미 가져온 경로입니다: %1$s</string>
 </resources>
