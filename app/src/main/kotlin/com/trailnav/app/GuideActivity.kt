@@ -41,25 +41,31 @@ internal class GuideActivity : AppCompatActivity() {
     private lateinit var progressWalkedLine: TextView
     private lateinit var statusCard: LinearLayout
     private lateinit var progressSection: LinearLayout
-    private lateinit var mapHeading: TextView
+    private lateinit var ribbonLegend: TextView
     private lateinit var lastSpokenPanel: LinearLayout
     private lateinit var lastSpokenLine: TextView
-    private lateinit var returnButton: Button
     private lateinit var toneButton: Button
     private lateinit var standardControls: LinearLayout
     private lateinit var arrivalEndButton: Button
+    private lateinit var contentScroll: ScrollView
     private var lastServiceState: String? = null
     private var lastRibbonState: RouteRibbonState? = null
     private var lastRouteProgressState: RouteProgressState? = null
+    private var lastOnRouteProgressState: RouteProgressState? = null
     private var lastStatusWaiting = false
     private var lastStatusStartupPending = true
     private var lastStatusBroadcastReceived = false
+    private var lastPreparationStage = RoutePreparationStage.PREPARING
     private var lastWaitingDistanceMeters: Double? = null
+    private var lastStatusEnteredRoute = true
+    private var lastApproachDistanceMeters: Double? = null
+    private var lastApproachBearingDegrees: Double? = null
     private var lastStatusReturnAvailable = false
     private var lastStatusArrived = false
     private var lastStatusArrivedAtStart = false
     private var lastStatusElapsedMillis: Long? = null
     private var lastSpokenText: String? = null
+    private var lastSpokenMeasureKey: String? = null
 
     private val serviceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context, intent: Intent) {
@@ -68,25 +74,24 @@ internal class GuideActivity : AppCompatActivity() {
                     intent.getStringExtra(TrailForegroundService.EXTRA_SERVICE_STATE)
                         ?: NavigationPreferences.STATE_IDLE,
                 )
-                TrailForegroundService.ACTION_ROUTE_PREPARATION_UPDATE -> routeRibbon.updatePreparation(
-                    RoutePreparationStage.fromWire(
+                TrailForegroundService.ACTION_ROUTE_PREPARATION_UPDATE -> {
+                    lastPreparationStage = RoutePreparationStage.fromWire(
                         intent.getStringExtra(TrailForegroundService.EXTRA_ROUTE_PREPARATION_STAGE),
-                    ),
-                )
+                    )
+                    renderGuideStatus()
+                }
                 TrailForegroundService.ACTION_GPS_SIGNAL_UPDATE -> updateGpsIndicator(
                     intent.getDoubleExtra(TrailForegroundService.EXTRA_GPS_ACCURACY_METERS, 0.0),
                 )
                 TrailForegroundService.ACTION_ROUTE_RIBBON_UPDATE -> {
                     val state = routeRibbonStateFromIntent(intent)
                     lastRibbonState = state
-                    routeRibbon.update(state)
+                    if (!state.offRoute) lastOnRouteProgressState = lastRouteProgressState
                     updateGpsIndicator(state.accuracyRadiusMeters)
                     renderGuideStatus()
                 }
                 TrailForegroundService.ACTION_GUIDE_PROGRESS_UPDATE -> {
                     lastRouteProgressState = routeProgressStateFromIntent(intent)
-                    routeProgressBar.updateProgress(lastRouteProgressState)
-                    progressWalkedLine.text = lastRouteProgressState?.let { resolveGuideText(progressWalkedText(it)) }.orEmpty()
                     renderGuideStatus()
                 }
                 TrailForegroundService.ACTION_GUIDE_STATUS_UPDATE -> {
@@ -100,6 +105,15 @@ internal class GuideActivity : AppCompatActivity() {
                         waiting = waiting,
                         latestMeters = distance,
                     )
+                    lastStatusEnteredRoute = intent.getBooleanExtra(TrailForegroundService.EXTRA_STATUS_ENTERED_ROUTE, true)
+                    lastApproachDistanceMeters = intent.getDoubleExtra(
+                        TrailForegroundService.EXTRA_STATUS_APPROACH_DISTANCE_METERS,
+                        Double.NaN,
+                    ).takeIf { it.isFinite() && it >= 0.0 }
+                    lastApproachBearingDegrees = intent.getDoubleExtra(
+                        TrailForegroundService.EXTRA_STATUS_APPROACH_BEARING_DEGREES,
+                        Double.NaN,
+                    ).takeIf { it.isFinite() }
                     lastStatusWaiting = waiting
                     lastStatusStartupPending = intent.getBooleanExtra(
                         TrailForegroundService.EXTRA_STATUS_STARTUP_PENDING,
@@ -169,21 +183,21 @@ internal class GuideActivity : AppCompatActivity() {
 
         statusCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(20))
+            setPadding(dp(20), dp(18), dp(20), dp(21))
+            minimumHeight = dp(GuideCardLayout.STATUS_CARD_HEIGHT_DP)
             background = roundedBackground(R.color.tn_card_dark, UiMetrics.RADIUS_STATUS_CARD_DP.toFloat())
         }
         routeProgressBar = RouteProgressBarView(this)
         progressSection = createProgressSection()
-        mapHeading = TextView(this).apply {
-            text = getString(R.string.guide_map_heading)
-            UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text_sub2)
-            typeface = android.graphics.Typeface.create(typeface, Typeface.BOLD)
-        }
         routeRibbon = RouteRibbonView(this).apply {
             detailed = false
-            minimumHeight = dp(110)
+            minimumHeight = dp(GuideCardLayout.RIBBON_HEIGHT_DP)
         }
-        returnButton = createReturnButton()
+        ribbonLegend = TextView(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
+            maxLines = 1
+        }
         lastSpokenPanel = createLastSpokenPanel()
         standardControls = createStandardControls()
         arrivalEndButton = Button(this).apply {
@@ -194,34 +208,46 @@ internal class GuideActivity : AppCompatActivity() {
             visibility = View.GONE
         }
 
-        root.addView(headerRow, marginParams(bottom = 12))
-        root.addView(statusCard, marginParams(bottom = 12))
-        root.addView(progressSection, marginParams(bottom = 12))
-        root.addView(mapHeading, marginParams(top = 2, bottom = 8))
-        root.addView(routeRibbon, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(110)).apply {
-            bottomMargin = dp(12)
-        })
-        root.addView(returnButton, marginParams(bottom = 12))
-        root.addView(lastSpokenPanel, marginParams(bottom = 12))
-        root.addView(View(this), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(standardControls, marginParams(top = 8))
-        root.addView(arrivalEndButton, marginParams(top = 8))
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(headerRow, marginParams(bottom = 8))
+        contentScroll = ScrollView(this).apply {
+            isFillViewport = false
+            addView(LinearLayout(this@GuideActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(statusCard, marginParams(bottom = GuideCardLayout.CARD_GAP_DP))
+                addView(progressSection, marginParams(bottom = GuideCardLayout.CARD_GAP_DP))
+                addView(routeRibbon, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(GuideCardLayout.RIBBON_HEIGHT_DP)))
+                addView(ribbonLegend, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(GuideCardLayout.RIBBON_LEGEND_HEIGHT_DP)).apply {
+                    bottomMargin = dp(GuideCardLayout.CARD_GAP_DP)
+                })
+                addView(lastSpokenPanel, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(GuideCardLayout.LAST_SPOKEN_HEIGHT_DP),
+                ))
+            }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        setContentView(scroll)
+        root.addView(contentScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val footerControls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(standardControls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(GuideCardLayout.CONTROL_ROW_HEIGHT_DP)))
+            arrivalEndButton.minimumHeight = dp(GuideCardLayout.END_BUTTON_HEIGHT_DP)
+            addView(arrivalEndButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(GuideCardLayout.CONTROL_ROW_GAP_DP)
+            })
+        }
+        root.addView(footerControls, marginParams(top = 8))
+        setContentView(root)
 
-        ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val safeInsets = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            view.setPadding(0, safeInsets.top, 0, safeInsets.bottom)
+            view.setPadding(dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), safeInsets.top + dp(8), dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), safeInsets.bottom + dp(12))
             insets
         }
-        ViewCompat.requestApplyInsets(scroll)
+        ViewCompat.requestApplyInsets(root)
+        contentScroll.viewTreeObserver.addOnGlobalLayoutListener(::adjustLastSpokenCardForViewport)
         if (intent.getBooleanExtra(EXTRA_START_WITH_PREPARING, false)) {
-            routeRibbon.updatePreparation(RoutePreparationStage.PREPARING)
+            lastPreparationStage = RoutePreparationStage.PREPARING
         }
         updateRouteHeader()
         updateToneButton()
@@ -261,14 +287,17 @@ internal class GuideActivity : AppCompatActivity() {
     private fun applyServiceState(state: String) {
         if (shouldResetRibbon(lastServiceState, state)) {
             routeRibbon.reset()
-            routeProgressBar.updateProgress(null)
             lastRibbonState = null
             lastRouteProgressState = null
+            lastOnRouteProgressState = null
             progressWalkedLine.text = ""
             lastStatusWaiting = false
             lastStatusStartupPending = true
             lastStatusBroadcastReceived = false
             lastWaitingDistanceMeters = null
+            lastStatusEnteredRoute = true
+            lastApproachDistanceMeters = null
+            lastApproachBearingDegrees = null
             lastStatusReturnAvailable = false
             lastStatusArrived = false
             lastStatusArrivedAtStart = false
@@ -278,8 +307,8 @@ internal class GuideActivity : AppCompatActivity() {
         }
         lastServiceState = state
         if (state != NavigationPreferences.STATE_RUNNING) {
-            routeProgressBar.updateProgress(null)
             lastRouteProgressState = null
+            lastOnRouteProgressState = null
             lastStatusArrived = false
             lastStatusArrivedAtStart = false
             lastStatusElapsedMillis = null
@@ -294,27 +323,52 @@ internal class GuideActivity : AppCompatActivity() {
     }
 
     private fun renderGuideStatus() {
+        if (!::statusCard.isInitialized) return
         val values = GuideStatusValues(
             ribbon = lastRibbonState,
             waiting = lastStatusWaiting,
             startupPending = if (lastStatusBroadcastReceived) lastStatusStartupPending else true,
             waitingDistanceMeters = lastWaitingDistanceMeters,
+            enteredRoute = if (lastStatusBroadcastReceived) lastStatusEnteredRoute else true,
+            approachDistanceMeters = lastApproachDistanceMeters,
+            approachBearingDegrees = lastApproachBearingDegrees,
             returnAvailable = lastStatusReturnAvailable,
             arrived = lastStatusArrived,
             arrivedAtStart = lastStatusArrivedAtStart,
             elapsedMillis = lastStatusElapsedMillis,
+            walkedMeters = lastRouteProgressState?.let(::walkedMeters),
+            routeName = NavigationPreferences.activeRouteName(this),
         )
         val presentation = GuideStatusText.present(values)
         renderStatusCard(presentation)
+        renderProgress(presentation)
+        renderRibbon(presentation)
         val arrived = presentation.kind == GuideStatusKind.ARRIVED
-        val offRoute = presentation.kind == GuideStatusKind.OFF_ROUTE
-        progressSection.visibility = if (!offRoute && lastRouteProgressState != null) View.VISIBLE else View.GONE
-        mapHeading.visibility = if (arrived || offRoute) View.GONE else View.VISIBLE
-        routeRibbon.visibility = if (arrived) View.GONE else View.VISIBLE
-        returnButton.visibility = if (offRoute && lastStatusReturnAvailable) View.VISIBLE else View.GONE
-        standardControls.visibility = if (arrived) View.GONE else View.VISIBLE
-        arrivalEndButton.visibility = if (arrived) View.VISIBLE else View.GONE
-        lastSpokenPanel.visibility = if (lastSpokenText == null) View.GONE else View.VISIBLE
+        standardControls.visibility = View.VISIBLE
+        arrivalEndButton.visibility = View.VISIBLE
+        if (arrived) {
+            arrivalEndButton.text = getString(R.string.guidance_end)
+            UiKit.styleButton(arrivalEndButton, UiKit.ButtonStyle.PRIMARY, UiMetrics.ButtonSize.LARGE)
+            arrivalEndButton.setOnClickListener { sendServiceAction(TrailForegroundService.ACTION_END_GUIDANCE) }
+            arrivalEndButton.setOnLongClickListener(null)
+            arrivalEndButton.contentDescription = getString(R.string.guidance_end)
+        } else {
+            arrivalEndButton.text = twoLineLabel(
+                getString(R.string.guidance_end),
+                getString(R.string.guide_end_long_press),
+                titleSp = 16f,
+                hintSp = 13f,
+                baseSp = 16f,
+                hintColor = R.color.tn_text_sub,
+            )
+            UiKit.styleButton(arrivalEndButton, UiKit.ButtonStyle.GRAY, UiMetrics.ButtonSize.LARGE)
+            arrivalEndButton.setOnClickListener { }
+            arrivalEndButton.setOnLongClickListener {
+                sendServiceAction(TrailForegroundService.ACTION_END_GUIDANCE)
+                true
+            }
+            arrivalEndButton.contentDescription = getString(R.string.guide_end_long_press_accessibility)
+        }
         updateRouteHeader()
     }
 
@@ -327,19 +381,19 @@ internal class GuideActivity : AppCompatActivity() {
         val badgeColor = when (presentation.kind) {
             GuideStatusKind.ON_ROUTE, GuideStatusKind.ARRIVED -> R.color.tn_on_route
             GuideStatusKind.OFF_ROUTE -> R.color.tn_warn
-            GuideStatusKind.WAITING, GuideStatusKind.DIRECTION_CONFIRMING -> R.color.tn_text_sub
+            GuideStatusKind.APPROACHING, GuideStatusKind.DIRECTION_CONFIRMING -> R.color.tn_text_sub
         }
         val badgeText = when (presentation.kind) {
             GuideStatusKind.ON_ROUTE -> R.string.guide_status_on_route
             GuideStatusKind.OFF_ROUTE -> R.string.ribbon_off_route
-            GuideStatusKind.WAITING -> R.string.guide_status_waiting
+            GuideStatusKind.APPROACHING -> R.string.guide_status_approaching
             GuideStatusKind.DIRECTION_CONFIRMING -> R.string.guide_status_direction_confirming
             GuideStatusKind.ARRIVED -> R.string.guide_badge_arrived
         }
         val badgeIcon = when (presentation.kind) {
             GuideStatusKind.ON_ROUTE, GuideStatusKind.ARRIVED -> R.drawable.ic_check
             GuideStatusKind.OFF_ROUTE -> R.drawable.ic_priority_high
-            GuideStatusKind.WAITING, GuideStatusKind.DIRECTION_CONFIRMING -> null
+            GuideStatusKind.APPROACHING, GuideStatusKind.DIRECTION_CONFIRMING -> null
         }
         val badge = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -359,7 +413,9 @@ internal class GuideActivity : AppCompatActivity() {
                 typeface = android.graphics.Typeface.create(typeface, Typeface.BOLD)
             })
         }
-        heading.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)))
+        badge.minimumHeight = dp(36)
+        heading.minimumHeight = dp(36)
+        heading.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         presentation.directionLabel?.let { label ->
             heading.addView(TextView(this).apply {
                 text = label
@@ -373,29 +429,40 @@ internal class GuideActivity : AppCompatActivity() {
             })
         }
         statusCard.addView(heading, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        createStatusMiddle(presentation)?.let { middle ->
-            statusCard.addView(middle, marginParams(top = 14))
-        }
-
-        val footer = createStatusFooter(presentation)
-        if (footer != null) {
-            val divider = View(this).apply {
-                setBackgroundColor(ContextCompat.getColor(this@GuideActivity, R.color.tn_card_dark_divider))
-            }
-            statusCard.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                topMargin = dp(14)
-                bottomMargin = dp(14)
-            })
-            statusCard.addView(footer)
-        }
+        statusCard.addView(createStatusMiddle(presentation).apply { minimumHeight = dp(72) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(12)
+        })
+        statusCard.addView(View(this).apply {
+            setBackgroundColor(ContextCompat.getColor(this@GuideActivity, R.color.tn_card_dark_divider))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+            topMargin = dp(12)
+            bottomMargin = dp(12)
+        })
+        statusCard.addView(createStatusFooter(presentation).apply { minimumHeight = dp(72) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    private fun createStatusMiddle(presentation: GuideStatusPresentation): View? {
+    private fun createStatusMiddle(presentation: GuideStatusPresentation): View {
         return when (presentation.kind) {
+            GuideStatusKind.APPROACHING -> LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(textView(getString(R.string.guide_approach_distance_label), UiKit.TextRole.DESCRIPTION, R.color.tn_card_dark_sub))
+                addView(textView(resolveGuideText(presentation.approachDistance!!), UiKit.TextRole.KEY_NUMBER, R.color.tn_surface).apply {
+                    textSize = 32f
+                    maxLines = 1
+                    typeface = android.graphics.Typeface.create(typeface, Typeface.BOLD)
+                })
+            }
             GuideStatusKind.ON_ROUTE -> {
-                val value = presentation.nextTurnValue ?: return null
-                val side = presentation.nextTurnSide ?: return null
+                val value = presentation.nextTurnValue
+                val side = presentation.nextTurnSide
+                if (value == null || side == null) {
+                    return textView(resolveGuideText(presentation.nextTurnMissing!!), UiKit.TextRole.BODY, R.color.tn_card_dark_sub).apply {
+                        textSize = 16f
+                        typeface = android.graphics.Typeface.create(typeface, Typeface.BOLD)
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                }
                 LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -410,7 +477,7 @@ internal class GuideActivity : AppCompatActivity() {
                             FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER),
                         )
                     }
-                    addView(arrow, LinearLayout.LayoutParams(dp(88), dp(88)))
+                    addView(arrow, LinearLayout.LayoutParams(dp(64), dp(64)))
                     addView(LinearLayout(this@GuideActivity).apply {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER_VERTICAL
@@ -424,6 +491,7 @@ internal class GuideActivity : AppCompatActivity() {
             }
             GuideStatusKind.OFF_ROUTE -> LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
                 addView(textView(getString(R.string.guide_off_route_label), UiKit.TextRole.BODY, R.color.tn_card_dark_sub))
                 presentation.offRouteValue?.let { value ->
                     addView(textView(resolveGuideText(value), UiKit.TextRole.KEY_NUMBER, R.color.tn_surface).apply {
@@ -432,33 +500,34 @@ internal class GuideActivity : AppCompatActivity() {
                     }, marginParams(top = 2))
                 }
             }
-            GuideStatusKind.WAITING -> LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                presentation.waitingDistance?.let { distance ->
-                    addView(textView(getString(R.string.guide_waiting_distance_label), UiKit.TextRole.DESCRIPTION, R.color.tn_card_dark_sub))
-                    addView(textView(resolveGuideText(distance), UiKit.TextRole.KEY_NUMBER, R.color.tn_surface).apply {
-                        maxLines = 1
-                        typeface = android.graphics.Typeface.create(typeface, Typeface.BOLD)
-                    }, marginParams(top = 2))
-                }
-                presentation.auxiliary?.let { auxiliary ->
-                    addView(textView(resolveGuideText(auxiliary), UiKit.TextRole.BODY, R.color.tn_card_dark_sub), marginParams(top = 8))
-                }
-            }
-            GuideStatusKind.DIRECTION_CONFIRMING -> presentation.auxiliary?.let { auxiliary ->
-                textView(resolveGuideText(auxiliary), UiKit.TextRole.BODY, R.color.tn_card_dark_sub)
-            }
-            GuideStatusKind.ARRIVED -> textView(
-                getString(if (presentation.arrivedAtStart) R.string.guide_arrived_at_start else R.string.guide_arrived),
-                UiKit.TextRole.KEY_NUMBER,
+            GuideStatusKind.DIRECTION_CONFIRMING -> textView(
+                resolveGuideText(requireNotNull(presentation.auxiliary)),
+                UiKit.TextRole.BODY,
                 R.color.tn_surface,
             ).apply {
-                maxLines = 2
-                typeface = android.graphics.Typeface.create(typeface, Typeface.BOLD)
+                    textSize = 22f
+                    maxLines = 2
+                    typeface = android.graphics.Typeface.create(typeface, Typeface.BOLD)
+                    gravity = Gravity.CENTER_VERTICAL
+            }
+            GuideStatusKind.ARRIVED -> LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                val routeName = presentation.arrivedRouteName.orEmpty()
+                addView(textView(routeName, UiKit.TextRole.DESCRIPTION, R.color.tn_card_dark_sub).apply { maxLines = 1 })
+                addView(textView(
+                    getString(if (presentation.arrivedAtStart) R.string.guide_arrived_at_start else R.string.guide_arrived),
+                    UiKit.TextRole.KEY_NUMBER,
+                    R.color.tn_surface,
+                ).apply { maxLines = 1; typeface = android.graphics.Typeface.create(typeface, Typeface.BOLD) })
             }
         }
     }
-    private fun createStatusFooter(presentation: GuideStatusPresentation): View? {
+
+    private fun createStatusFooter(presentation: GuideStatusPresentation): View {
+        if (presentation.kind == GuideStatusKind.OFF_ROUTE) {
+            return if (lastStatusReturnAvailable) createReturnButton() else View(this)
+        }
         val left = when (presentation.kind) {
             GuideStatusKind.ON_ROUTE -> {
                 val subject = presentation.remainingSubject
@@ -467,38 +536,36 @@ internal class GuideActivity : AppCompatActivity() {
                     if (arg is GuideText) resolveGuideText(arg) else arg
                 }.toTypedArray()) to resolveGuideText(distance)
             }
-            GuideStatusKind.ARRIVED -> {
-                lastRouteProgressState?.let { progress ->
-                    getString(R.string.guide_arrived_walked_label) to resolveGuideText(
-                        GuideStatusText.formatDistance(walkedMeters(progress)),
-                    )
-                }
-            }
+            GuideStatusKind.APPROACHING -> getString(R.string.guide_approach_direction_label) to
+                resolveGuideText(presentation.approachDirection!!)
+            GuideStatusKind.DIRECTION_CONFIRMING -> getString(R.string.guide_confirming_destination_label) to
+                resolveGuideText(presentation.remainingDistance!!)
+            GuideStatusKind.ARRIVED -> getString(R.string.guide_arrived_walked_label) to
+                (presentation.arrivedWalked?.let(::resolveGuideText) ?: getString(R.string.guide_value_unavailable))
             else -> null
         }
         val right = when (presentation.kind) {
-            GuideStatusKind.ON_ROUTE -> presentation.remainingEta?.let {
-                getString(R.string.guide_remaining_eta_label) to resolveGuideText(it)
-            }
-            GuideStatusKind.ARRIVED -> presentation.arrivedElapsed?.let {
-                getString(R.string.guide_arrived_elapsed_label) to resolveGuideText(it)
-            }
+            GuideStatusKind.ON_ROUTE -> getString(R.string.guide_remaining_eta_label) to
+                (presentation.remainingEta?.let(::resolveGuideText) ?: "")
+            GuideStatusKind.DIRECTION_CONFIRMING -> getString(R.string.guide_remaining_eta_label) to
+                resolveGuideText(presentation.remainingEta!!)
+            GuideStatusKind.ARRIVED -> getString(R.string.guide_arrived_elapsed_label) to
+                (presentation.arrivedElapsed?.let(::resolveGuideText) ?: getString(R.string.guide_value_unavailable))
             else -> null
         }
-        if (left == null && right == null) return null
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             left?.let { pair ->
                 addView(
                     statusFooterColumn(pair.first, pair.second, Gravity.START),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (right == null) 1f else 1f),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f),
                 )
             }
             right?.let { pair ->
                 addView(
                     statusFooterColumn(pair.first, pair.second, Gravity.END),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (left == null) 1f else 1f),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f),
                 )
             }
         }
@@ -526,6 +593,103 @@ internal class GuideActivity : AppCompatActivity() {
         }
     }
 
+    private fun renderProgress(presentation: GuideStatusPresentation) {
+        val current = lastRouteProgressState
+        val offRoute = presentation.kind == GuideStatusKind.OFF_ROUTE
+        val arrived = presentation.kind == GuideStatusKind.ARRIVED
+        val waitingForEntry = presentation.kind == GuideStatusKind.APPROACHING
+        val confirmingDirection = presentation.kind == GuideStatusKind.DIRECTION_CONFIRMING
+        val lastOnRoute = lastOnRouteProgressState
+        val liveMeters = current?.progressMeters
+        val progressSource = current ?: lastOnRoute
+        val shownMeters = when {
+            arrived && progressSource != null -> GuideCardLayout.progressMetersAtArrival(true, progressSource.progressMeters, progressSource.totalMeters)
+            offRoute -> GuideCardLayout.progressMetersForDisplay(true, liveMeters, lastOnRoute?.progressMeters)
+            else -> GuideCardLayout.progressMetersForDisplay(false, liveMeters, lastOnRoute?.progressMeters)
+        }
+        val percent = when {
+            waitingForEntry || confirmingDirection -> 0
+            arrived -> 100
+            progressSource == null || !progressSource.totalMeters.isFinite() || progressSource.totalMeters <= 0.0 -> 0
+            else -> ((shownMeters ?: 0.0) / progressSource.totalMeters * 100.0).roundToInt().coerceIn(0, 100)
+        }
+        progressWalkedLine.text = if (waitingForEntry || confirmingDirection || progressSource == null || (offRoute && lastOnRoute == null)) {
+            getString(R.string.guide_progress_percent, percent)
+        } else {
+            val walkedSource = requireNotNull(if (offRoute || arrived) lastOnRoute ?: current else current ?: progressSource)
+            getString(
+                R.string.guide_progress_walked,
+                resolveGuideText(GuideStatusText.formatDistance(walkedMeters(walkedSource))),
+                percent,
+            )
+        }
+        val hint = when {
+            waitingForEntry -> getString(R.string.guide_progress_preentry_hint)
+            confirmingDirection -> getString(R.string.guide_progress_direction_hint)
+            else -> null
+        }
+        routeProgressBar.updateGuideState(
+            value = progressSource,
+            displayedMeters = shownMeters,
+            liveOffRouteMeters = if (offRoute) liveMeters else null,
+            phaseHint = hint,
+            emptyTrack = waitingForEntry || confirmingDirection || (offRoute && shownMeters == null),
+            hideEndpointLabels = waitingForEntry || confirmingDirection || (offRoute && shownMeters == null),
+            displayedPercent = percent,
+        )
+    }
+
+    private fun renderRibbon(presentation: GuideStatusPresentation) {
+        when (presentation.kind) {
+            GuideStatusKind.APPROACHING -> {
+                routeRibbon.updateApproaching()
+                ribbonLegend.text = ""
+            }
+            GuideStatusKind.DIRECTION_CONFIRMING -> {
+                routeRibbon.updatePreparation(lastPreparationStage)
+                ribbonLegend.text = ""
+            }
+            GuideStatusKind.ARRIVED -> {
+                routeRibbon.updateArrived()
+                ribbonLegend.text = getString(R.string.guide_ribbon_arrived_legend)
+            }
+            GuideStatusKind.OFF_ROUTE, GuideStatusKind.ON_ROUTE -> {
+                lastRibbonState?.let(routeRibbon::update)
+                val legend = lastRibbonState?.let(::ribbonLegendFor)
+                ribbonLegend.text = when (legend) {
+                    RibbonLegend.ON_ROUTE -> getString(R.string.ribbon_legend_on_route)
+                    RibbonLegend.OFF_ROUTE_BAND_RIGHT -> getString(R.string.ribbon_legend_off_band_right)
+                    RibbonLegend.OFF_ROUTE_BAND_LEFT -> getString(R.string.ribbon_legend_off_band_left)
+                    null -> ""
+                }
+            }
+        }
+    }
+
+    private fun adjustLastSpokenCardForViewport() {
+        if (!::contentScroll.isInitialized || !::lastSpokenPanel.isInitialized || contentScroll.childCount == 0) return
+        val viewportPx = contentScroll.height
+        if (viewportPx <= 0) return
+        val scaledDensity = resources.displayMetrics.scaledDensity
+        val measureKey = "$viewportPx:$scaledDensity"
+        if (measureKey == lastSpokenMeasureKey) return
+        lastSpokenMeasureKey = measureKey
+        val childHeight = contentScroll.getChildAt(0).height
+        val currentHeight = lastSpokenPanel.height.takeIf { it > 0 } ?: dp(GuideCardLayout.LAST_SPOKEN_HEIGHT_DP)
+        val atThreeLines = childHeight + dp(GuideCardLayout.LAST_SPOKEN_HEIGHT_DP) - currentHeight
+        val linePx = (22f * scaledDensity).roundToInt()
+        val lines = GuideCardLayout.lastSpokenLinesFor(viewportPx, atThreeLines, linePx)
+        lastSpokenLine.maxLines = lines
+        val heightDp = when (lines) {
+            3 -> GuideCardLayout.LAST_SPOKEN_HEIGHT_DP
+            2 -> 86
+            else -> 64
+        }
+        lastSpokenPanel.minimumHeight = dp(heightDp)
+        lastSpokenPanel.layoutParams = lastSpokenPanel.layoutParams.apply { height = ViewGroup.LayoutParams.WRAP_CONTENT }
+        lastSpokenPanel.requestLayout()
+    }
+
     private fun createProgressSection(): LinearLayout {
         progressWalkedLine = TextView(this).apply {
             UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_primary_dark)
@@ -548,45 +712,48 @@ internal class GuideActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(10))
+            minimumHeight = dp(GuideCardLayout.PROGRESS_CARD_HEIGHT_DP)
             background = UiKit.cardBackground(this@GuideActivity, selected = false)
             addView(heading)
-            addView(routeProgressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)).apply {
+            addView(routeProgressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply {
                 topMargin = dp(4)
             })
-            visibility = View.GONE
         }
     }
 
     private fun createReturnButton(): Button = Button(this).apply {
-        UiKit.styleButton(this, UiKit.ButtonStyle.WARN, UiMetrics.ButtonSize.RETURN)
+        UiKit.styleButton(this, UiKit.ButtonStyle.WARN, UiMetrics.ButtonSize.REGULAR)
         text = twoLineLabel(
             title = getString(R.string.guide_return_button),
             hint = getString(R.string.guide_return_button_hint),
-            titleSp = 24f,
-            hintSp = 14f,
-            baseSp = 24f,
+            titleSp = 16f,
+            hintSp = 12f,
+            baseSp = 16f,
             hintColor = R.color.tn_surface,
         )
-        textSize = 24f
+        textSize = 16f
         maxLines = 2
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(16), dp(4), dp(16), dp(4))
-        compoundDrawablePadding = dp(12)
-        setCompoundDrawablesRelative(iconDrawable(R.drawable.ic_undo, R.color.tn_surface, 28), null, null, null)
+        setPadding(dp(12), dp(2), dp(12), dp(2))
+        compoundDrawablePadding = dp(8)
+        setCompoundDrawablesRelative(iconDrawable(R.drawable.ic_undo, R.color.tn_surface, 20), null, null, null)
         contentDescription = getString(R.string.guide_return_button_accessibility)
-        visibility = View.GONE
+        minimumHeight = dp(72)
         setOnClickListener { sendServiceAction(TrailForegroundService.ACTION_RETURN_GUIDANCE) }
     }
 
     private fun createLastSpokenPanel(): LinearLayout {
         lastSpokenLine = TextView(this).apply {
             UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text)
-            maxLines = 3
+            textSize = 15f
+            setLineSpacing(dp(4).toFloat(), 1f)
+            maxLines = GuideCardLayout.LAST_SPOKEN_MAX_LINES
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            minimumHeight = dp(GuideCardLayout.LAST_SPOKEN_HEIGHT_DP)
             background = UiKit.cardBackground(this@GuideActivity, selected = false)
             val titleRow = LinearLayout(this@GuideActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -597,57 +764,38 @@ internal class GuideActivity : AppCompatActivity() {
                 addView(TextView(this@GuideActivity).apply {
                     text = getString(R.string.guide_last_spoken_title)
                     UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
+                    textSize = 13f
                     typeface = android.graphics.Typeface.create(typeface, Typeface.BOLD)
                 })
             }
             addView(titleRow)
-            addView(lastSpokenLine, marginParams(top = 6))
-            visibility = View.GONE
+            addView(lastSpokenLine, marginParams(top = 4))
+            lastSpokenLine.text = getString(R.string.guide_last_spoken_empty)
         }
     }
 
     private fun createStandardControls(): LinearLayout {
         val onDemandButton = Button(this).apply {
             text = getString(R.string.guide_on_demand_short)
-            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.LARGE)
+            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.REGULAR)
             maxLines = 2
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            compoundDrawablePadding = dp(2)
-            setTopIcon(R.drawable.ic_volume_up, R.color.tn_primary)
+            compoundDrawablePadding = dp(6)
+            setStartIcon(R.drawable.ic_volume_up, R.color.tn_primary)
             setOnClickListener { sendServiceAction(TrailForegroundService.ACTION_ON_DEMAND_NOW) }
         }
         toneButton = Button(this).apply {
-            UiKit.styleButton(this, UiKit.ButtonStyle.NEUTRAL_OUTLINE, UiMetrics.ButtonSize.LARGE)
+            UiKit.styleButton(this, UiKit.ButtonStyle.NEUTRAL_OUTLINE, UiMetrics.ButtonSize.REGULAR)
             maxLines = 2
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            compoundDrawablePadding = dp(2)
+            compoundDrawablePadding = dp(6)
             setOnClickListener { showToneSheet() }
-        }
-        val endButton = Button(this).apply {
-            UiKit.styleButton(this, UiKit.ButtonStyle.GRAY, UiMetrics.ButtonSize.LARGE)
-            text = twoLineLabel(
-                getString(R.string.guidance_end),
-                getString(R.string.guide_end_long_press),
-                titleSp = 16f,
-                hintSp = 13f,
-                baseSp = 16f,
-                hintColor = R.color.tn_text_sub,
-            )
-            textSize = 16f
-            maxLines = 2
-            contentDescription = getString(R.string.guide_end_long_press_accessibility)
-            setOnClickListener { }
-            setOnLongClickListener {
-                sendServiceAction(TrailForegroundService.ACTION_END_GUIDANCE)
-                true
-            }
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(onDemandButton, buttonParams())
-            addView(toneButton, buttonParams(start = 6, end = 6))
-            addView(endButton, buttonParams())
+            addView(onDemandButton, buttonParams(end = GuideCardLayout.CONTROL_ROW_GAP_DP))
+            addView(toneButton, buttonParams(start = GuideCardLayout.CONTROL_ROW_GAP_DP))
         }
     }
 
@@ -672,8 +820,8 @@ internal class GuideActivity : AppCompatActivity() {
             drawable.setBounds(0, 0, dp(sizeDp), dp(sizeDp))
         }
 
-    private fun Button.setTopIcon(drawableRes: Int, tintRes: Int) {
-        setCompoundDrawablesRelative(null, iconDrawable(drawableRes, tintRes, 20), null, null)
+    private fun Button.setStartIcon(drawableRes: Int, tintRes: Int) {
+        setCompoundDrawablesRelative(iconDrawable(drawableRes, tintRes, 20), null, null, null)
     }
 
     private fun twoLineLabel(title: String, hint: String, titleSp: Float, hintSp: Float, baseSp: Float, hintColor: Int): SpannableString {
@@ -717,8 +865,8 @@ internal class GuideActivity : AppCompatActivity() {
     }
     private fun renderLastSpokenText() {
         if (!::lastSpokenPanel.isInitialized) return
-        lastSpokenLine.text = lastSpokenText.orEmpty()
-        lastSpokenPanel.visibility = if (lastSpokenText == null) View.GONE else View.VISIBLE
+        lastSpokenLine.text = lastSpokenText?.takeIf(String::isNotBlank)
+            ?: getString(R.string.guide_last_spoken_empty)
     }
 
     private fun setVisibleText(view: TextView, text: String?) {
@@ -738,7 +886,7 @@ internal class GuideActivity : AppCompatActivity() {
         if (!::toneButton.isInitialized) return
         val interval = NavigationPreferences.voice(this).intervalSeconds
         toneButton.text = resolveGuideText(GuideStatusText.toneSelection(interval).buttonLabel)
-        toneButton.setTopIcon(
+        toneButton.setStartIcon(
             if (interval > 0L) R.drawable.ic_notifications else R.drawable.ic_notifications_off,
             R.color.tn_text,
         )

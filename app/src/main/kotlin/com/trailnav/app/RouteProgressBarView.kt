@@ -21,6 +21,11 @@ internal class RouteProgressBarView @JvmOverloads constructor(
     private val dotOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dotInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var progress: RouteProgressState? = null
+    private var displayedProgressMeters: Double? = null
+    private var liveOffRouteMarkerMeters: Double? = null
+    private var phaseHint: String? = null
+    private var emptyTrack = false
+    private var hideEndpointLabels = false
 
     init {
         minimumHeight = dp(58f).roundToInt()
@@ -28,41 +33,97 @@ internal class RouteProgressBarView @JvmOverloads constructor(
 
     fun updateProgress(value: RouteProgressState?) {
         progress = value
-        visibility = if (value == null) GONE else VISIBLE
+        displayedProgressMeters = value?.progressMeters
+        liveOffRouteMarkerMeters = null
+        phaseHint = null
+        emptyTrack = value == null
+        hideEndpointLabels = value == null
+        visibility = VISIBLE
         contentDescription = value?.let {
             val percent = (it.progressMeters / it.totalMeters * 100.0).roundToInt().coerceIn(0, 100)
             context.getString(R.string.guide_progress_accessibility, percent)
-        }.orEmpty()
+        } ?: context.getString(R.string.guide_progress_accessibility, 0)
+        invalidate()
+    }
+
+    fun updateGuideState(
+        value: RouteProgressState?,
+        displayedMeters: Double?,
+        liveOffRouteMeters: Double? = null,
+        phaseHint: String? = null,
+        emptyTrack: Boolean = false,
+        hideEndpointLabels: Boolean = false,
+        displayedPercent: Int? = null,
+    ) {
+        progress = value
+        displayedProgressMeters = displayedMeters
+        liveOffRouteMarkerMeters = liveOffRouteMeters
+        this.phaseHint = phaseHint
+        this.emptyTrack = emptyTrack
+        this.hideEndpointLabels = hideEndpointLabels
+        visibility = VISIBLE
+        val percent = displayedPercent ?: if (value != null && value.totalMeters.isFinite() && value.totalMeters > 0.0) {
+            ((displayedMeters ?: 0.0) / value.totalMeters * 100.0).roundToInt().coerceIn(0, 100)
+        } else {
+            0
+        }
+        contentDescription = context.getString(R.string.guide_progress_accessibility, percent)
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val current = progress ?: return
         val left = paddingLeft.toFloat() + dp(12f)
         val right = width - paddingRight.toFloat() - dp(12f)
         if (right <= left) return
         val widthPx = right - left
-        val total = current.totalMeters
-        if (!total.isFinite() || total <= 0.0) return
-
-        val startX = left + (current.startMeters / total).toFloat() * widthPx
-        val progressX = left + (current.progressMeters / total).toFloat() * widthPx
-        val barTop = paddingTop.toFloat() + dp(10f)
+        val current = progress
+        val total = current?.totalMeters?.takeIf { it.isFinite() && it > 0.0 }
+        val barTop = paddingTop.toFloat() + dp(8f)
         val barBottom = barTop + dp(8f)
         val corner = dp(4f)
         trackPaint.color = token(R.color.tn_ribbon_box)
         fillPaint.color = token(R.color.tn_primary)
         canvas.drawRoundRect(left, barTop, right, barBottom, corner, corner, trackPaint)
-        if (progressX > startX) {
-            canvas.drawRoundRect(startX, barTop, progressX, barBottom, corner, corner, fillPaint)
+        if (phaseHint != null || emptyTrack || total == null || current == null) {
+            if (total != null && liveOffRouteMarkerMeters != null) {
+                val markerX = left + (liveOffRouteMarkerMeters!! / total).toFloat().coerceIn(0f, 1f) * widthPx
+                val centerY = (barTop + barBottom) / 2f
+                dotOuterPaint.color = token(R.color.tn_surface)
+                dotInnerPaint.color = token(R.color.tn_warn)
+                canvas.drawCircle(markerX, centerY, dp(10f), dotOuterPaint)
+                canvas.drawCircle(markerX, centerY, dp(7f), dotInnerPaint)
+            }
+            phaseHint?.let { hint ->
+                labelPaint.textSize = sp(13f)
+                labelPaint.color = token(R.color.tn_text_sub)
+                labelPaint.textAlign = Paint.Align.CENTER
+                labelPaint.typeface = android.graphics.Typeface.DEFAULT
+                canvas.drawText(hint, (left + right) / 2f, barBottom + dp(34f), labelPaint)
+                labelPaint.textAlign = Paint.Align.LEFT
+            }
+            return
         }
+
+        val startX = left + (current.startMeters / total).toFloat().coerceIn(0f, 1f) * widthPx
+        val shownMeters = (displayedProgressMeters ?: current.progressMeters).coerceIn(0.0, total)
+        val progressX = left + (shownMeters / total).toFloat() * widthPx
+        if (progressX > startX) canvas.drawRoundRect(startX, barTop, progressX, barBottom, corner, corner, fillPaint)
 
         val centerY = (barTop + barBottom) / 2f
         dotOuterPaint.color = token(R.color.tn_surface)
-        dotInnerPaint.color = token(R.color.tn_primary)
-        canvas.drawCircle(progressX, centerY, dp(10f), dotOuterPaint)
-        canvas.drawCircle(progressX, centerY, dp(7f), dotInnerPaint)
+        if (liveOffRouteMarkerMeters != null) {
+            val liveX = left + (liveOffRouteMarkerMeters!! / total).toFloat().coerceIn(0f, 1f) * widthPx
+            dotInnerPaint.color = token(R.color.tn_warn)
+            canvas.drawCircle(liveX, centerY, dp(10f), dotOuterPaint)
+            canvas.drawCircle(liveX, centerY, dp(7f), dotInnerPaint)
+        } else {
+            dotInnerPaint.color = token(R.color.tn_primary)
+            canvas.drawCircle(progressX, centerY, dp(10f), dotOuterPaint)
+            canvas.drawCircle(progressX, centerY, dp(7f), dotInnerPaint)
+        }
+
+        if (hideEndpointLabels) return
 
         labelPaint.textSize = sp(13f)
         labelPaint.color = token(R.color.tn_text_sub)
@@ -90,9 +151,9 @@ internal class RouteProgressBarView @JvmOverloads constructor(
             endLabelWidthPx = labelPaint.measureText(endLabel),
             turnaroundMeters = current.turnaroundMeters,
         )
-        val tickTop = barBottom + dp(1f)
-        val tickBottom = barBottom + dp(14f)
-        val labelY = barBottom + dp(31f)
+        val tickTop = barBottom + dp(2f)
+        val tickBottom = barBottom + dp(20f)
+        val labelY = barBottom + dp(38f)
         placed.forEach { mark ->
             val x = left + mark.x
             canvas.drawLine(x, tickTop, x, tickBottom, markerPaint)
