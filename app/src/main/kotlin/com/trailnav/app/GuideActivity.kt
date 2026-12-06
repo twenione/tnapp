@@ -599,43 +599,38 @@ internal class GuideActivity : AppCompatActivity() {
         val arrived = presentation.kind == GuideStatusKind.ARRIVED
         val waitingForEntry = presentation.kind == GuideStatusKind.APPROACHING
         val confirmingDirection = presentation.kind == GuideStatusKind.DIRECTION_CONFIRMING
-        val lastOnRoute = lastOnRouteProgressState
-        val liveMeters = current?.progressMeters
-        val progressSource = current ?: lastOnRoute
-        val shownMeters = when {
-            arrived && progressSource != null -> GuideCardLayout.progressMetersAtArrival(true, progressSource.progressMeters, progressSource.totalMeters)
-            offRoute -> GuideCardLayout.progressMetersForDisplay(true, liveMeters, lastOnRoute?.progressMeters)
-            else -> GuideCardLayout.progressMetersForDisplay(false, liveMeters, lastOnRoute?.progressMeters)
-        }
-        val percent = when {
-            waitingForEntry || confirmingDirection -> 0
-            arrived -> 100
-            progressSource == null || !progressSource.totalMeters.isFinite() || progressSource.totalMeters <= 0.0 -> 0
-            else -> ((shownMeters ?: 0.0) / progressSource.totalMeters * 100.0).roundToInt().coerceIn(0, 100)
-        }
-        progressWalkedLine.text = if (waitingForEntry || confirmingDirection || progressSource == null || (offRoute && lastOnRoute == null)) {
-            getString(R.string.guide_progress_percent, percent)
+        val display = GuideCardLayout.progressDisplay(
+            current = current,
+            lastOnRoute = lastOnRouteProgressState,
+            offRoute = offRoute,
+            waitingForEntry = waitingForEntry,
+            confirmingDirection = confirmingDirection,
+            arrived = arrived,
+        )
+        progressWalkedLine.text = if (!display.showWalked) {
+            getString(R.string.guide_progress_percent, display.percent)
         } else {
-            val walkedSource = requireNotNull(if (offRoute || arrived) lastOnRoute ?: current else current ?: progressSource)
             getString(
                 R.string.guide_progress_walked,
-                resolveGuideText(GuideStatusText.formatDistance(walkedMeters(walkedSource))),
-                percent,
+                resolveGuideText(GuideStatusText.formatDistance(display.walkedMeters)),
+                display.percent,
             )
         }
-        val hint = when {
-            waitingForEntry -> getString(R.string.guide_progress_preentry_hint)
-            confirmingDirection -> getString(R.string.guide_progress_direction_hint)
+        val hint = when (display.hint) {
+            ProgressHint.PRE_ENTRY -> getString(R.string.guide_progress_preentry_hint)
+            ProgressHint.DIRECTION -> getString(R.string.guide_progress_direction_hint)
             else -> null
         }
         routeProgressBar.updateGuideState(
-            value = progressSource,
-            displayedMeters = shownMeters,
-            liveOffRouteMeters = if (offRoute) liveMeters else null,
+            value = display.progress,
+            displayedMeters = display.displayedMeters,
+            traversed = display.traversed,
+            markerMeters = display.markerMeters,
+            markerColor = display.markerColor,
             phaseHint = hint,
-            emptyTrack = waitingForEntry || confirmingDirection || (offRoute && shownMeters == null),
-            hideEndpointLabels = waitingForEntry || confirmingDirection || (offRoute && shownMeters == null),
-            displayedPercent = percent,
+            emptyTrack = display.emptyTrack,
+            hideEndpointLabels = display.hideEndpointLabels,
+            displayedPercent = display.percent,
         )
     }
 
@@ -861,7 +856,14 @@ internal class GuideActivity : AppCompatActivity() {
         val marks = positions.indices.map { index ->
             ProgressMark(positions[index], names[index])
         }
-        return RouteProgressState(total, progress, start, turnaround, marks)
+        val traversedStarts = intent.getDoubleArrayExtra(TrailForegroundService.EXTRA_PROGRESS_TRAVERSED_START_METERS)
+        val traversedEnds = intent.getDoubleArrayExtra(TrailForegroundService.EXTRA_PROGRESS_TRAVERSED_END_METERS)
+        val traversed = if (traversedStarts != null && traversedEnds != null && traversedStarts.size == traversedEnds.size) {
+            traversedStarts.indices.map { index -> TraversedInterval(traversedStarts[index], traversedEnds[index]) }
+        } else {
+            listOf(TraversedInterval(start, progress))
+        }
+        return RouteProgressState(total, progress, start, turnaround, marks, traversed)
     }
     private fun renderLastSpokenText() {
         if (!::lastSpokenPanel.isInitialized) return

@@ -45,6 +45,7 @@ class TrailForegroundService : Service() {
     private var locationIntervalController: LocationIntervalController? = null
     private var logger: JsonlSessionLogger? = null
     private var guideSession: GuideSession? = null
+    private val traversedProgressTracker = TraversedProgressTracker()
     private var tts: TtsController? = null
     private val voiceQueue = VoiceQueuePolicy()
     private val voiceCompletionCallbacks = mutableMapOf<String, () -> Unit>()
@@ -860,7 +861,8 @@ class TrailForegroundService : Service() {
     }
 
     private fun publishRouteProgress(state: GuideState?) {
-        val progress = state?.let(RouteProgressCalculator::calculate)
+        if (state == null) traversedProgressTracker.reset()
+        val progress = state?.let { RouteProgressCalculator.calculate(it, traversedProgressTracker) }
         val intent = Intent(ACTION_GUIDE_PROGRESS_UPDATE)
             .setPackage(packageName)
             .putExtra(EXTRA_PROGRESS_VALID, progress != null)
@@ -871,6 +873,8 @@ class TrailForegroundService : Service() {
             intent.putExtra(EXTRA_PROGRESS_TURNAROUND_METERS, progress.turnaroundMeters ?: -1.0)
             intent.putExtra(EXTRA_PROGRESS_MARK_METERS, progress.marks.map { it.meters }.toDoubleArray())
             intent.putExtra(EXTRA_PROGRESS_MARK_NAMES, progress.marks.map { it.name }.toTypedArray())
+            intent.putExtra(EXTRA_PROGRESS_TRAVERSED_START_METERS, progress.traversed.map { it.startMeters }.toDoubleArray())
+            intent.putExtra(EXTRA_PROGRESS_TRAVERSED_END_METERS, progress.traversed.map { it.endMeters }.toDoubleArray())
         }
         sendBroadcast(intent)
     }
@@ -1231,6 +1235,8 @@ class TrailForegroundService : Service() {
         const val EXTRA_PROGRESS_TURNAROUND_METERS = "guide_progress_turnaround_meters"
         const val EXTRA_PROGRESS_MARK_METERS = "guide_progress_mark_meters"
         const val EXTRA_PROGRESS_MARK_NAMES = "guide_progress_mark_names"
+        const val EXTRA_PROGRESS_TRAVERSED_START_METERS = "guide_progress_traversed_start_meters"
+        const val EXTRA_PROGRESS_TRAVERSED_END_METERS = "guide_progress_traversed_end_meters"
         const val ACTION_ROUTE_RIBBON_UPDATE = "com.trailnav.app.ROUTE_RIBBON_UPDATE"
         const val ACTION_SERVICE_STATE_UPDATE = "com.trailnav.app.SERVICE_STATE_UPDATE"
         const val ACTION_UPDATE_ON_ROUTE_VOICE = "com.trailnav.app.UPDATE_ON_ROUTE_VOICE"

@@ -9,6 +9,7 @@ internal data class RouteProgressState(
     val startMeters: Double,
     val turnaroundMeters: Double?,
     val marks: List<ProgressMark>,
+    val traversed: List<TraversedInterval> = listOf(TraversedInterval(startMeters, progressMeters)),
 )
 
 internal data class ProgressMark(
@@ -17,7 +18,7 @@ internal data class ProgressMark(
 )
 
 internal object RouteProgressCalculator {
-    fun calculate(state: GuideState): RouteProgressState? {
+    fun calculate(state: GuideState, tracker: TraversedProgressTracker? = null): RouteProgressState? {
         val match = state.lastMatch ?: return null
         if (state.waitingForRoute) return null
         if (state.startupEnabled && !state.startupResolved) return null
@@ -38,13 +39,15 @@ internal object RouteProgressCalculator {
             .sortedBy { it.meters }
             .toList()
 
-        return RouteProgressState(
+        val baseProgress = RouteProgressState(
             totalMeters = total,
             progressMeters = progress,
             startMeters = start,
             turnaroundMeters = turnaround,
             marks = marks,
         )
+        val traversed = tracker?.observe(state, baseProgress)?.takeIf { it.isNotEmpty() } ?: baseProgress.traversed
+        return baseProgress.copy(traversed = traversed)
     }
 
     private const val TURNAROUND_MARK_EPSILON_METERS = 1.0
@@ -59,4 +62,4 @@ internal fun progressWalkedText(progress: RouteProgressState): GuideText {
 }
 
 internal fun walkedMeters(progress: RouteProgressState): Double =
-    (progress.progressMeters - progress.startMeters).coerceAtLeast(0.0)
+    progress.traversed.sumOf(TraversedInterval::lengthMeters)

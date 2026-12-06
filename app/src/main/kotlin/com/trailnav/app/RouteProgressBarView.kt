@@ -22,7 +22,9 @@ internal class RouteProgressBarView @JvmOverloads constructor(
     private val dotInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var progress: RouteProgressState? = null
     private var displayedProgressMeters: Double? = null
-    private var liveOffRouteMarkerMeters: Double? = null
+    private var traversedIntervals: List<TraversedInterval> = emptyList()
+    private var markerMeters: Double? = null
+    private var markerColor = ProgressMarkerColor.PRIMARY
     private var phaseHint: String? = null
     private var emptyTrack = false
     private var hideEndpointLabels = false
@@ -34,7 +36,9 @@ internal class RouteProgressBarView @JvmOverloads constructor(
     fun updateProgress(value: RouteProgressState?) {
         progress = value
         displayedProgressMeters = value?.progressMeters
-        liveOffRouteMarkerMeters = null
+        traversedIntervals = value?.traversed.orEmpty()
+        markerMeters = value?.progressMeters
+        markerColor = ProgressMarkerColor.PRIMARY
         phaseHint = null
         emptyTrack = value == null
         hideEndpointLabels = value == null
@@ -49,7 +53,9 @@ internal class RouteProgressBarView @JvmOverloads constructor(
     fun updateGuideState(
         value: RouteProgressState?,
         displayedMeters: Double?,
-        liveOffRouteMeters: Double? = null,
+        traversed: List<TraversedInterval> = value?.traversed.orEmpty(),
+        markerMeters: Double? = displayedMeters,
+        markerColor: ProgressMarkerColor = ProgressMarkerColor.PRIMARY,
         phaseHint: String? = null,
         emptyTrack: Boolean = false,
         hideEndpointLabels: Boolean = false,
@@ -57,7 +63,9 @@ internal class RouteProgressBarView @JvmOverloads constructor(
     ) {
         progress = value
         displayedProgressMeters = displayedMeters
-        liveOffRouteMarkerMeters = liveOffRouteMeters
+        traversedIntervals = traversed
+        this.markerMeters = markerMeters
+        this.markerColor = markerColor
         this.phaseHint = phaseHint
         this.emptyTrack = emptyTrack
         this.hideEndpointLabels = hideEndpointLabels
@@ -86,11 +94,13 @@ internal class RouteProgressBarView @JvmOverloads constructor(
         fillPaint.color = token(R.color.tn_primary)
         canvas.drawRoundRect(left, barTop, right, barBottom, corner, corner, trackPaint)
         if (phaseHint != null || emptyTrack || total == null || current == null) {
-            if (total != null && liveOffRouteMarkerMeters != null) {
-                val markerX = left + (liveOffRouteMarkerMeters!! / total).toFloat().coerceIn(0f, 1f) * widthPx
+            if (total != null && markerMeters != null) {
+                val markerX = left + (markerMeters!! / total).toFloat().coerceIn(0f, 1f) * widthPx
                 val centerY = (barTop + barBottom) / 2f
                 dotOuterPaint.color = token(R.color.tn_surface)
-                dotInnerPaint.color = token(R.color.tn_warn)
+                dotInnerPaint.color = token(
+                    if (markerColor == ProgressMarkerColor.WARNING) R.color.tn_warn else R.color.tn_primary,
+                )
                 canvas.drawCircle(markerX, centerY, dp(10f), dotOuterPaint)
                 canvas.drawCircle(markerX, centerY, dp(7f), dotInnerPaint)
             }
@@ -105,22 +115,21 @@ internal class RouteProgressBarView @JvmOverloads constructor(
             return
         }
 
-        val startX = left + (current.startMeters / total).toFloat().coerceIn(0f, 1f) * widthPx
-        val shownMeters = (displayedProgressMeters ?: current.progressMeters).coerceIn(0.0, total)
-        val progressX = left + (shownMeters / total).toFloat() * widthPx
-        if (progressX > startX) canvas.drawRoundRect(startX, barTop, progressX, barBottom, corner, corner, fillPaint)
+        GuideCardLayout.progressFillRanges(traversedIntervals, total, left, widthPx).forEach { range ->
+            if (range.right > range.left) {
+                canvas.drawRoundRect(range.left, barTop, range.right, barBottom, corner, corner, fillPaint)
+            }
+        }
 
         val centerY = (barTop + barBottom) / 2f
-        dotOuterPaint.color = token(R.color.tn_surface)
-        if (liveOffRouteMarkerMeters != null) {
-            val liveX = left + (liveOffRouteMarkerMeters!! / total).toFloat().coerceIn(0f, 1f) * widthPx
-            dotInnerPaint.color = token(R.color.tn_warn)
-            canvas.drawCircle(liveX, centerY, dp(10f), dotOuterPaint)
-            canvas.drawCircle(liveX, centerY, dp(7f), dotInnerPaint)
-        } else {
-            dotInnerPaint.color = token(R.color.tn_primary)
-            canvas.drawCircle(progressX, centerY, dp(10f), dotOuterPaint)
-            canvas.drawCircle(progressX, centerY, dp(7f), dotInnerPaint)
+        if (markerMeters != null) {
+            val markerX = left + (markerMeters!! / total).toFloat().coerceIn(0f, 1f) * widthPx
+            dotOuterPaint.color = token(R.color.tn_surface)
+            dotInnerPaint.color = token(
+                if (markerColor == ProgressMarkerColor.WARNING) R.color.tn_warn else R.color.tn_primary,
+            )
+            canvas.drawCircle(markerX, centerY, dp(10f), dotOuterPaint)
+            canvas.drawCircle(markerX, centerY, dp(7f), dotInnerPaint)
         }
 
         if (hideEndpointLabels) return
