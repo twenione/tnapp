@@ -139,6 +139,97 @@ class RouteProgressTest {
         assertWalkedText(progress, walkedMeters = 1_000.0, percent = 100)
     }
 
+    @Test
+    fun actualRoundTripReturnLegBackfillsTheOutboundBacktrackOnTheJoinedAxis() {
+        val route = routeWithWaypoints()
+        val config = GuideConfig(roundTripEnabled = true, minimumSessionSecondsBeforeArrival = 0.0)
+        val session = GuideSession(route, config, startupEnabled = true)
+        val tracker = TraversedProgressTracker()
+        var timestamp = 0L
+        var walkedHighWater = 0.0
+        fun record(): RouteProgressState? {
+            val progress = RouteProgressCalculator.calculate(session.snapshot(), tracker)
+            if (progress != null) {
+                val walked = walkedMeters(progress)
+                assertTrue(walked + 0.001 >= walkedHighWater, "walked decreased from $walkedHighWater to $walked")
+                walkedHighWater = maxOf(walkedHighWater, walked)
+            }
+            return progress
+        }
+        var atFiveHundred: RouteProgressState? = null
+        for (position in 0..500 step 20) {
+            session.accept(locationAt(route, position.toDouble(), timestamp))
+            timestamp += 20_000L
+            val progress = record()
+            if (position == 500) atFiveHundred = progress
+        }
+        val beforeBacktrack = assertNotNull(atFiveHundred)
+        val walkedBefore = walkedMeters(beforeBacktrack)
+
+        var rematched = session.snapshot()
+        var returning: RouteProgressState? = null
+        for (position in 480 downTo 300 step 20) {
+            rematched = session.accept(locationAt(route, position.toDouble(), timestamp)).result.nextState
+            timestamp += 20_000L
+            returning = record()
+        }
+        val finalReturning = assertNotNull(returning)
+
+        assertTrue(rematched.roundTripOnReturnLeg)
+        assertEquals(1_700.0, finalReturning.progressMeters, 8.0)
+        assertTrue(finalReturning.traversed.any { it.startMeters <= 1_500.0 && it.endMeters >= 1_700.0 })
+        assertTrue(walkedMeters(finalReturning) + 0.001 >= walkedBefore)
+    }
+
+    @Test
+    fun actualOneWayDirectionSwitchMirrorsIntervalsWithoutReducingWalkedDistance() {
+        val route = routeWithWaypoints()
+        val config = GuideConfig(minimumSessionSecondsBeforeArrival = 0.0)
+        val session = GuideSession(route, config, startupEnabled = true)
+        val tracker = TraversedProgressTracker()
+        var timestamp = 0L
+        var walkedHighWater = 0.0
+        fun record(state: com.trailnav.core.GuideState): RouteProgressState? {
+            val progress = RouteProgressCalculator.calculate(state, tracker)
+            if (progress != null) {
+                val walked = walkedMeters(progress)
+                assertTrue(walked + 0.001 >= walkedHighWater, "walked decreased from $walkedHighWater to $walked")
+                walkedHighWater = maxOf(walkedHighWater, walked)
+            }
+            return progress
+        }
+        var beforeFlip: RouteProgressState? = null
+        for (position in 400..700 step 20) {
+            val state = session.accept(locationAt(route, position.toDouble(), timestamp)).result.nextState
+            timestamp += 20_000L
+            beforeFlip = record(state) ?: beforeFlip
+        }
+        val prior = assertNotNull(beforeFlip)
+        val walkedBefore = walkedMeters(prior)
+        var flippedState = session.snapshot()
+        var afterFlip: RouteProgressState? = null
+        for (position in 680 downTo 500 step 20) {
+            flippedState = session.accept(locationAt(route, position.toDouble(), timestamp)).result.nextState
+            timestamp += 20_000L
+            afterFlip = record(flippedState) ?: afterFlip
+            if (flippedState.routeReversed) break
+        }
+        val reversed = assertNotNull(afterFlip)
+
+        assertTrue(flippedState.routeReversed)
+        assertEquals(460.0, reversed.progressMeters, 12.0)
+        assertTrue(
+            walkedMeters(reversed) + 0.001 >= walkedBefore,
+            "walked shrank: before=$walkedBefore ${prior.traversed}; after=${walkedMeters(reversed)} ${reversed.traversed}",
+        )
+        val mirroredPrior = prior.traversed.map {
+            TraversedInterval(prior.totalMeters - it.endMeters, prior.totalMeters - it.startMeters)
+        }
+        mirroredPrior.forEach { expected ->
+            assertTrue(reversed.traversed.any { it.startMeters <= expected.startMeters && it.endMeters >= expected.endMeters })
+        }
+    }
+
     private fun assertWalkedText(progress: RouteProgressState, walkedMeters: Double, percent: Int) {
         val text = progressWalkedText(progress)
         assertEquals(R.string.guide_progress_walked, text.resourceId)
