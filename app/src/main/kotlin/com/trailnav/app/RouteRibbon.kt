@@ -114,6 +114,7 @@ object RouteRibbonCalculator {
         )
     }
 
+    // Positive values mean the point is right of travel along this route segment.
     private fun signedOffsetMeters(
         location: TrailLocation,
         route: RouteModel,
@@ -129,6 +130,6 @@ object RouteRibbonCalculator {
         val north = end.north - start.north
         val cross = east * (user.north - projectedPoint.north) - north * (user.east - projectedPoint.east)
         val length = hypot(east, north)
-        return if (length <= 0.0) 0.0 else cross / length
+        return if (length <= 0.0) 0.0 else -cross / length
     }
 }

@@ -171,9 +171,111 @@ class RouteRibbonTest {
         val result = guide(GuideState.initial(route), location.toSensorFrame(), config)
         val ribbon = RouteRibbonCalculator.calculate(location, result, route, config)!!
 
-        assertEquals(RibbonSide.LEFT, ribbon.side)
+        // East is the right side of a northbound route.
+        assertEquals(RibbonSide.RIGHT, ribbon.side)
         assertTrue(!ribbon.offRoute)
         assertTrue(ribbon.accuracyRadiusMeters > ribbon.perpendicularDistanceMeters)
+    }
+
+    @Test
+    fun northboundForwardEastOffsetIsRight() {
+        val config = GuideConfig(offRouteEnterDwellSeconds = 0.0)
+        val ribbon = ribbonAfterTravel(
+            route(),
+            location(eastMeters = 0.0, accuracy = 18f, latitude = 10.00020),
+            location(eastMeters = 5.0, accuracy = 18f, latitude = 10.00035),
+            config,
+        )
+        assertEquals(ProgressDirection.FORWARD, ribbon.direction)
+        assertTrue(ribbon.signedOffsetMeters > 0.0)
+        assertEquals(RibbonSide.RIGHT, ribbon.side)
+    }
+
+    @Test
+    fun northboundForwardWestOffsetIsLeft() {
+        val ribbon = ribbonAfterTravel(
+            route(),
+            location(eastMeters = 0.0, accuracy = 18f, latitude = 10.00020),
+            location(eastMeters = -5.0, accuracy = 18f, latitude = 10.00035),
+            GuideConfig(offRouteEnterDwellSeconds = 0.0),
+        )
+        assertEquals(ProgressDirection.FORWARD, ribbon.direction)
+        assertTrue(ribbon.signedOffsetMeters < 0.0)
+        assertEquals(RibbonSide.LEFT, ribbon.side)
+    }
+
+    @Test
+    fun northboundReverseEastOffsetIsLeft() {
+        val ribbon = ribbonAfterTravel(
+            route(),
+            location(eastMeters = 0.0, accuracy = 18f, latitude = 10.00065),
+            location(eastMeters = 5.0, accuracy = 18f, latitude = 10.00035),
+            GuideConfig(offRouteEnterDwellSeconds = 0.0),
+            reverse = true,
+        )
+        assertEquals(ProgressDirection.REVERSE, ribbon.direction)
+        assertTrue(ribbon.signedOffsetMeters < 0.0)
+        assertEquals(RibbonSide.LEFT, ribbon.side)
+    }
+
+    @Test
+    fun northboundReverseWestOffsetIsRight() {
+        val ribbon = ribbonAfterTravel(
+            route(),
+            location(eastMeters = 0.0, accuracy = 18f, latitude = 10.00065),
+            location(eastMeters = -5.0, accuracy = 18f, latitude = 10.00035),
+            GuideConfig(offRouteEnterDwellSeconds = 0.0),
+            reverse = true,
+        )
+        assertEquals(ProgressDirection.REVERSE, ribbon.direction)
+        assertTrue(ribbon.signedOffsetMeters > 0.0)
+        assertEquals(RibbonSide.RIGHT, ribbon.side)
+    }
+
+    @Test
+    fun eastboundNorthIsLeftAndSouthIsRight() {
+        val config = GuideConfig(offRouteEnterDwellSeconds = 0.0)
+        val eastbound = eastboundRoute()
+        val eastboundFirst = location(eastMeters = 10.0, accuracy = 18f, latitude = 10.00035)
+        val northOfEastbound = location(
+            eastMeters = 30.0,
+            accuracy = 18f,
+            latitude = 10.00035 + Math.toDegrees(5.0 / EARTH_RADIUS_METERS),
+        )
+        val eastboundNorth = ribbonAfterTravel(eastbound, eastboundFirst, northOfEastbound, config)
+        assertEquals(ProgressDirection.FORWARD, eastboundNorth.direction)
+        assertTrue(eastboundNorth.signedOffsetMeters < 0.0)
+        assertEquals(RibbonSide.LEFT, eastboundNorth.side)
+
+        val southOfEastbound = location(
+            eastMeters = 30.0,
+            accuracy = 18f,
+            latitude = 10.00035 - Math.toDegrees(5.0 / EARTH_RADIUS_METERS),
+        )
+        val eastboundSouth = ribbonAfterTravel(eastbound, eastboundFirst, southOfEastbound, config)
+        assertEquals(ProgressDirection.FORWARD, eastboundSouth.direction)
+        assertTrue(eastboundSouth.signedOffsetMeters > 0.0)
+        assertEquals(RibbonSide.RIGHT, eastboundSouth.side)
+    }
+
+    @Test
+    fun turnaroundBeforeNextOrdinaryTurnIsNotShownToRibbonOrOnDemandVoice() {
+        val config = GuideConfig(offRouteEnterDwellSeconds = 0.0)
+        val roundTrip = route().roundTrip(config)
+        val current = location(eastMeters = 0.0, accuracy = 5f, latitude = 10.00080).copy(timestampMillis = 1_000L)
+        val initial = location(eastMeters = 0.0, accuracy = 5f, latitude = 10.00075).copy(timestampMillis = 0L)
+        val first = guide(GuideState.initial(roundTrip), initial.toSensorFrame(), config)
+        val result = guide(first.nextState, current.toSensorFrame(), config)
+
+        val ribbon = RouteRibbonCalculator.calculate(current, result, roundTrip, config)!!
+        assertEquals(ProgressDirection.FORWARD, ribbon.direction)
+        assertNull(ribbon.nextTurn)
+
+        val status = com.trailnav.core.routeStatus(result.nextState, config)!!
+        assertNull(status.nextTurn)
+        val response = GuidancePhrases.onDemandResponse(status, DistanceTimeMode.Both, hasEnteredRoute = true)
+        assertTrue(!response.contains("다음 꺾임은"), response)
+        assertTrue(response.contains("다음 꺾임 정보가 없습니다"), response)
     }
 
     @Test
@@ -223,6 +325,39 @@ class RouteRibbonTest {
         val lat = latitude
         val lon = 20.0 + Math.toDegrees(eastMeters / (EARTH_RADIUS_METERS * cos(Math.toRadians(lat))))
         return TrailLocation(40_000L, lat, lon, accuracy, 1f, 0f, "test")
+    }
+
+    private fun eastboundRoute(): RouteModel = RouteModel.fromGpx(
+        """<gpx><trk><trkseg>
+            <trkpt lat="10.000350" lon="20.000000"/>
+            <trkpt lat="10.000350" lon="20.000500"/>
+            <trkpt lat="10.000350" lon="20.001000"/>
+        </trkseg></trk></gpx>""".trimIndent(),
+    )
+
+    private fun ribbonAfterTravel(
+        route: RouteModel,
+        firstLocation: TrailLocation,
+        currentLocation: TrailLocation,
+        config: GuideConfig,
+        reverse: Boolean = false,
+    ): RouteRibbonState {
+        val first = guide(GuideState.initial(route), firstLocation.copy(timestampMillis = 0L).toSensorFrame(), config)
+        val calculated = guide(first.nextState, currentLocation.copy(timestampMillis = 1_000L).toSensorFrame(), config)
+        val result = if (reverse) {
+            val match = calculated.nextState.lastMatch ?: error("Expected a route match for the reverse-direction probe")
+            // Preserve the real calculator projection while selecting the reverse traversal branch.
+            calculated.copy(
+                nextState = calculated.nextState.copy(
+                    direction = ProgressDirection.REVERSE,
+                    lastMatch = match.copy(direction = ProgressDirection.REVERSE),
+                ),
+            )
+        } else {
+            calculated
+        }
+        return RouteRibbonCalculator.calculate(currentLocation, result, route, config)
+            ?: error("Expected the ribbon calculator to return state")
     }
 
     private companion object {

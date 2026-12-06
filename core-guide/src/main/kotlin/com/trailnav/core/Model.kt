@@ -518,21 +518,23 @@ data class RouteStatus(
 fun routeStatus(state: GuideState, config: GuideConfig = GuideConfig()): RouteStatus? {
     if (state.startupEnabled && !state.startupResolved) return null
     val match = state.lastMatch ?: return null
-    val nextTurn = if (state.direction == ProgressDirection.REVERSE) {
+    val nextTurnCandidate = if (state.direction == ProgressDirection.REVERSE) {
         null
     } else {
         state.route.turns.asSequence()
             .withIndex()
             .firstOrNull { (_, turn) -> turn.s > match.projectedMeters }
-            ?.let { (index, turn) ->
-                NextTurn(
-                    index = index,
-                    side = turn.side,
-                    distanceMeters = turn.s - match.projectedMeters,
-                    angleDegrees = turn.angleDegrees
-                )
-            }
     }
+    val nextTurn = nextTurnCandidate
+        ?.takeUnless { (_, turn) -> turn.isTurnaround }
+        ?.let { (index, turn) ->
+            NextTurn(
+                index = index,
+                side = turn.side,
+                distanceMeters = turn.s - match.projectedMeters,
+                angleDegrees = turn.angleDegrees
+            )
+        }
     return RouteStatus(
         onRoute = !state.offRoute,
         offRouteDistanceMeters = if (state.offRoute) match.distanceMeters else null,
