@@ -57,6 +57,7 @@ class TrailForegroundService : Service() {
     private var lastRibbonState: RouteRibbonState? = null
     private var lastGuideStatus: GuideStatusValues? = null
     private var lastWaitingDistanceMeters: Double? = null
+    private var lastApproachBearingDegrees: Double? = null
     private var statusBroadcastSeen = false
     private var lastNotificationTitle: String? = null
     private var lastNotificationContent: String? = null
@@ -246,6 +247,7 @@ class TrailForegroundService : Service() {
         lastRibbonState = null
         lastGuideStatus = null
         lastWaitingDistanceMeters = null
+        lastApproachBearingDegrees = null
         statusBroadcastSeen = false
         lastNotificationTitle = null
         lastNotificationContent = null
@@ -593,6 +595,9 @@ class TrailForegroundService : Service() {
                 )
         logger.appendArrivalBlockedEvents(decision.newlyBlockedArrivals)
         val nextState = decision.result.nextState
+        val approach = decision.result.guidance as? Guidance.Approach
+        if (approach != null) lastApproachBearingDegrees = approach.bearingDegrees
+        if (nextState.hasEnteredRoute) lastApproachBearingDegrees = null
         locationIntervalController?.updateWaitingState(nextState.waitingForRoute)
         currentRoute = nextState.route
         val previousPreparation = when {
@@ -721,6 +726,7 @@ class TrailForegroundService : Service() {
         arrivalObserved = false
         firstArrivalElapsedMillis = null
         lastWaitingDistanceMeters = null
+        lastApproachBearingDegrees = null
         statusBroadcastSeen = false
         lastNotificationReturnAction = false
         lastAcceptedReturnRequestAtMillis = null
@@ -827,6 +833,9 @@ class TrailForegroundService : Service() {
             waiting = waiting,
             startupPending = nextState.startupEnabled && !nextState.startupResolved,
             waitingDistanceMeters = lastWaitingDistanceMeters,
+            enteredRoute = nextState.hasEnteredRoute,
+            approachDistanceMeters = nextState.lastMatch?.distanceMeters,
+            approachBearingDegrees = lastApproachBearingDegrees,
             returnAvailable = nextState.returnButtonActive,
             arrived = nextState.arrived,
             arrivedAtStart = nextState.arrived && nextState.route.roundTripTurnaroundMeters != null,
@@ -839,6 +848,9 @@ class TrailForegroundService : Service() {
                 .setPackage(packageName)
                 .putExtra(EXTRA_STATUS_WAITING, waiting)
                 .putExtra(EXTRA_STATUS_WAITING_DISTANCE_METERS, distanceMeters ?: -1.0)
+                .putExtra(EXTRA_STATUS_ENTERED_ROUTE, values.enteredRoute)
+                .putExtra(EXTRA_STATUS_APPROACH_DISTANCE_METERS, values.approachDistanceMeters ?: -1.0)
+                .putExtra(EXTRA_STATUS_APPROACH_BEARING_DEGREES, values.approachBearingDegrees ?: Double.NaN)
                 .putExtra(EXTRA_STATUS_STARTUP_PENDING, values.startupPending)
                 .putExtra(EXTRA_STATUS_RETURN_AVAILABLE, values.returnAvailable)
                 .putExtra(EXTRA_STATUS_ARRIVED, values.arrived)
@@ -910,7 +922,7 @@ class TrailForegroundService : Service() {
         val notificationColor = when (statusKind) {
             GuideStatusKind.ON_ROUTE, GuideStatusKind.ARRIVED -> R.color.tn_primary
             GuideStatusKind.OFF_ROUTE -> R.color.tn_warn
-            GuideStatusKind.WAITING, GuideStatusKind.DIRECTION_CONFIRMING, null -> R.color.tn_text_sub
+            GuideStatusKind.APPROACHING, GuideStatusKind.DIRECTION_CONFIRMING, null -> R.color.tn_text_sub
         }
         val contentIntent = android.app.PendingIntent.getActivity(
             this,
@@ -1231,6 +1243,9 @@ class TrailForegroundService : Service() {
         const val ACTION_GUIDE_SPOKEN_UPDATE = "com.trailnav.app.GUIDE_SPOKEN_UPDATE"
         const val EXTRA_STATUS_WAITING = "guide_status_waiting"
         const val EXTRA_STATUS_WAITING_DISTANCE_METERS = "guide_status_waiting_distance_meters"
+        const val EXTRA_STATUS_ENTERED_ROUTE = "guide_status_entered_route"
+        const val EXTRA_STATUS_APPROACH_DISTANCE_METERS = "guide_status_approach_distance_meters"
+        const val EXTRA_STATUS_APPROACH_BEARING_DEGREES = "guide_status_approach_bearing_degrees"
         const val EXTRA_STATUS_STARTUP_PENDING = "guide_status_startup_pending"
         const val EXTRA_STATUS_RETURN_AVAILABLE = "guide_status_return_available"
         const val EXTRA_STATUS_ARRIVED = "guide_status_arrived"

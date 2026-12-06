@@ -3,12 +3,14 @@ package com.trailnav.app
 import com.trailnav.core.ProgressDirection
 import com.trailnav.core.GuideConfig
 import com.trailnav.core.GuideState
+import com.trailnav.core.SensorFrame
 import com.trailnav.core.RouteModel
 import com.trailnav.core.TargetKind
 import com.trailnav.core.TargetLabelKind
 import com.trailnav.core.guide
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -99,8 +101,43 @@ class GuideCardPresentationTest {
         assertEquals("45m 벗어남", render(offRoute.offRouteValue!!))
         assertEquals(TestStrings.text("guide_off_route_distance", 45), render(offRoute.offRouteDistance!!))
         assertTrue(offRoute.remaining != null)
-        assertEquals("450m", render(waiting.waitingDistance!!))
-        assertEquals(TestStrings.text("guide_status_waiting_distance", "450m"), render(waiting.summary))
+        assertEquals("450m", render(waiting.approachDistance!!))
+        assertEquals(TestStrings.text("guide_status_approaching"), render(waiting.summary))
+    }
+
+    @Test
+    fun firstEngineFrameAboutFiveHundredTenMetersAwayIsPresentedAsApproaching() {
+        val route = RouteModel.fromGpx(
+            """<gpx><trk><trkseg><trkpt lat="37.0" lon="127.0"/><trkpt lat="37.0" lon="127.01"/></trkseg></trk></gpx>""",
+        )
+        val config = GuideConfig(sunsetEnabled = false)
+        val result = guide(
+            GuideState.initial(route),
+            SensorFrame(
+                timestamp = 1_000L,
+                lat = 37.004587,
+                lon = 127.0,
+                accuracy = 5f,
+                speed = 0f,
+                gpsBearing = null,
+            ),
+            config,
+        )
+        assertEquals(false, result.nextState.hasEnteredRoute)
+        val distance = assertNotNull(result.nextState.lastMatch).distanceMeters
+        assertTrue(kotlin.math.abs(distance - 510.0) < 1.0, "distance=$distance")
+
+        val presentation = GuideStatusText.present(
+            GuideStatusValues(
+                ribbon = null,
+                enteredRoute = result.nextState.hasEnteredRoute,
+                approachDistanceMeters = distance,
+                approachBearingDegrees = 180.0,
+            ),
+        )
+        assertEquals(GuideStatusKind.APPROACHING, presentation.kind)
+        assertEquals("510m", render(presentation.approachDistance!!))
+        assertEquals("남쪽", render(presentation.approachDirection!!))
     }
 
     private fun render(value: GuideText): String = TestStrings.text(
@@ -110,6 +147,8 @@ class GuideCardPresentationTest {
 
     private fun resourceName(resourceId: Int): String = when (resourceId) {
         R.string.guide_status_waiting_distance -> "guide_status_waiting_distance"
+        R.string.guide_status_approaching -> "guide_status_approaching"
+        R.string.guide_approach_notification_content -> "guide_approach_notification_content"
         R.string.guide_status_on_route_turn -> "guide_status_on_route_turn"
         R.string.guide_status_off_route -> "guide_status_off_route"
         R.string.guide_off_route_distance -> "guide_off_route_distance"
@@ -127,6 +166,15 @@ class GuideCardPresentationTest {
         R.string.guide_direction_left -> "guide_direction_left"
         R.string.guide_direction_right -> "guide_direction_right"
         R.string.guide_status_on_route -> "guide_status_on_route"
+        R.string.guide_approach_north -> "guide_approach_north"
+        R.string.guide_approach_northeast -> "guide_approach_northeast"
+        R.string.guide_approach_east -> "guide_approach_east"
+        R.string.guide_approach_southeast -> "guide_approach_southeast"
+        R.string.guide_approach_south -> "guide_approach_south"
+        R.string.guide_approach_southwest -> "guide_approach_southwest"
+        R.string.guide_approach_west -> "guide_approach_west"
+        R.string.guide_approach_northwest -> "guide_approach_northwest"
+        R.string.guide_value_unavailable -> "guide_value_unavailable"
         else -> error("Unknown Android string resource: $resourceId")
     }
 

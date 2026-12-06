@@ -9,7 +9,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 internal enum class GuideStatusKind {
-    WAITING,
+    APPROACHING,
     DIRECTION_CONFIRMING,
     OFF_ROUTE,
     ON_ROUTE,
@@ -27,10 +27,15 @@ internal data class GuideStatusValues(
     val waiting: Boolean = false,
     val startupPending: Boolean = false,
     val waitingDistanceMeters: Double? = null,
+    val enteredRoute: Boolean = true,
+    val approachDistanceMeters: Double? = null,
+    val approachBearingDegrees: Double? = null,
     val returnAvailable: Boolean = false,
     val arrived: Boolean = false,
     val arrivedAtStart: Boolean = false,
     val elapsedMillis: Long? = null,
+    val walkedMeters: Double? = null,
+    val routeName: String? = null,
 )
 
 internal data class GuideText(
@@ -54,12 +59,19 @@ internal data class GuideStatusPresentation(
     val remainingDistance: GuideText? = null,
     val remainingEta: GuideText? = null,
     val waitingDistance: GuideText? = null,
+    val approachDistance: GuideText? = null,
+    val approachDirection: GuideText? = null,
+    val approachNotification: GuideText? = null,
+    val nextTurnMissing: GuideText? = null,
     val arrivedAtStart: Boolean = false,
+    val arrivedWalked: GuideText? = null,
     val arrivedElapsed: GuideText? = null,
+    val arrivedRouteName: String? = null,
 ) {
     val notificationContent: GuideText
         get() = when (kind) {
             GuideStatusKind.ARRIVED -> GuideText(R.string.guide_arrived_notification_content)
+            GuideStatusKind.APPROACHING -> requireNotNull(approachNotification)
             else -> returnPrompt ?: remaining ?: requireNotNull(auxiliary)
         }
 }
@@ -77,7 +89,7 @@ internal object GuideStatusText {
         val state = values.ribbon
         val kind = when {
             values.arrived -> GuideStatusKind.ARRIVED
-            values.waiting -> GuideStatusKind.WAITING
+            !values.enteredRoute || values.waiting -> GuideStatusKind.APPROACHING
             values.startupPending || state == null || state.direction == ProgressDirection.UNKNOWN ->
                 GuideStatusKind.DIRECTION_CONFIRMING
             state.offRoute -> GuideStatusKind.OFF_ROUTE
@@ -91,28 +103,42 @@ internal object GuideStatusText {
                     if (values.arrivedAtStart) R.string.guide_arrived_at_start else R.string.guide_arrived,
                 ),
                 arrivedAtStart = values.arrivedAtStart,
+                arrivedWalked = values.walkedMeters
+                    ?.takeIf { it.isFinite() && it >= 0.0 }
+                    ?.let(::formatDistance),
                 arrivedElapsed = values.elapsedMillis?.let(::formatElapsed),
+                arrivedRouteName = values.routeName?.trim()?.takeIf(String::isNotEmpty),
             )
         }
 
-        if (kind == GuideStatusKind.WAITING) {
-            val distance = values.waitingDistanceMeters
+        if (kind == GuideStatusKind.APPROACHING) {
+            val availableDistance = (values.approachDistanceMeters ?: values.waitingDistanceMeters)
+                ?.takeIf { it.isFinite() && it >= 0.0 }
+                ?.let(::formatDistance)
+            val distance = availableDistance ?: GuideText(R.string.guide_value_unavailable)
+            val direction = values.approachBearingDegrees
+                ?.let(::cardinalDirection)
+                ?.takeIf { it.resourceId != 0 }
+                ?: GuideText(R.string.guide_value_unavailable)
             return GuideStatusPresentation(
                 kind = kind,
-                summary = if (distance == null) {
-                    GuideText(R.string.guide_status_waiting)
-                } else {
-                    GuideText(R.string.guide_status_waiting_distance, listOf(formatDistance(distance)))
-                },
-                auxiliary = GuideText(R.string.guide_waiting_hint),
-                waitingDistance = distance?.let(::formatDistance),
+                summary = GuideText(R.string.guide_status_approaching),
+                approachDistance = distance,
+                approachDirection = direction,
+                approachNotification = GuideText(R.string.guide_approach_notification_content, listOf(distance)),
+                waitingDistance = availableDistance,
             )
         }
         if (kind == GuideStatusKind.DIRECTION_CONFIRMING) {
+            val remaining = state?.let(::remainingParts)
             return GuideStatusPresentation(
                 kind = kind,
                 summary = GuideText(R.string.guide_status_direction_confirming),
                 auxiliary = GuideText(R.string.guide_direction_confirming_hint),
+                remaining = remaining?.line,
+                remainingSubject = GuideText(R.string.guide_confirming_destination_label),
+                remainingDistance = remaining?.distance ?: GuideText(R.string.guide_value_unavailable),
+                remainingEta = remaining?.eta ?: GuideText(R.string.guide_value_unavailable),
             )
         }
 
@@ -132,7 +158,6 @@ internal object GuideStatusText {
             return GuideStatusPresentation(
                 kind = kind,
                 summary = GuideText(R.string.guide_status_off_route, listOf(distance)),
-                directionLabel = directionLabel,
                 offRouteDistance = GuideText(R.string.guide_off_route_distance, listOf(distance)),
                 remaining = remaining.line,
                 returnPrompt = if (values.returnAvailable) GuideText(R.string.guide_status_return_prompt) else null,
@@ -176,10 +201,27 @@ internal object GuideStatusText {
                 )
             },
             nextTurnSide = turn?.side,
+            nextTurnMissing = if (turn == null) GuideText(R.string.guide_next_turn_none) else null,
             remainingSubject = remaining.subjectText,
             remainingDistance = remaining.distance,
             remainingEta = remaining.eta,
         )
+    }
+
+    private fun cardinalDirection(bearingDegrees: Double): GuideText? {
+        if (!bearingDegrees.isFinite()) return null
+        val labels = listOf(
+            R.string.guide_approach_north,
+            R.string.guide_approach_northeast,
+            R.string.guide_approach_east,
+            R.string.guide_approach_southeast,
+            R.string.guide_approach_south,
+            R.string.guide_approach_southwest,
+            R.string.guide_approach_west,
+            R.string.guide_approach_northwest,
+        )
+        val index = (((bearingDegrees + 22.5) / 45.0).toInt() % labels.size + labels.size) % labels.size
+        return GuideText(labels[index])
     }
 
     fun waitingDistanceMeters(result: GuideResult): Double? {

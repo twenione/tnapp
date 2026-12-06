@@ -30,6 +30,7 @@ internal object UiMetrics {
     enum class ButtonSize(val heightDp: Int, val radiusDp: Int, val textSp: Int) {
         RETURN(84, 18, 24),
         LARGE(64, 16, 20),
+        REGULAR(56, 16, 20),
         MEDIUM(52, 16, 18),
         SMALL(48, 10, 16),
     }

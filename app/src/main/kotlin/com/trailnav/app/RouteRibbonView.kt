@@ -35,6 +35,7 @@ class RouteRibbonView @JvmOverloads constructor(
     private var state: RouteRibbonState? = null
     private var preparationStage = RoutePreparationStage.PREPARING
     private var showIdleLabel = true
+    private var phase = RibbonDisplayPhase.PREPARATION
     var detailed: Boolean = true
         set(value) {
             if (field != value) {
@@ -51,6 +52,7 @@ class RouteRibbonView @JvmOverloads constructor(
 
     fun update(newState: RouteRibbonState?) {
         state = newState
+        phase = RibbonDisplayPhase.ROUTE
         showIdleLabel = false
         if (newState != null) preparationStage = RoutePreparationStage.DIRECTION_CONFIRMED
         invalidate()
@@ -58,14 +60,32 @@ class RouteRibbonView @JvmOverloads constructor(
 
     fun updatePreparation(stage: RoutePreparationStage) {
         state = null
+        phase = RibbonDisplayPhase.PREPARATION
         showIdleLabel = false
         preparationStage = stage
         contentDescription = context.getString(stage.labelRes)
         invalidate()
     }
 
+    fun updateApproaching() {
+        state = null
+        phase = RibbonDisplayPhase.APPROACHING
+        showIdleLabel = false
+        contentDescription = context.getString(R.string.guide_ribbon_approach_hint)
+        invalidate()
+    }
+
+    fun updateArrived() {
+        state = null
+        phase = RibbonDisplayPhase.ARRIVED
+        showIdleLabel = false
+        contentDescription = context.getString(R.string.guide_ribbon_arrived_legend)
+        invalidate()
+    }
+
     fun reset() {
         state = null
+        phase = RibbonDisplayPhase.PREPARATION
         preparationStage = RoutePreparationStage.PREPARING
         showIdleLabel = true
         contentDescription = context.getString(R.string.guidance_waiting)
@@ -86,7 +106,10 @@ class RouteRibbonView @JvmOverloads constructor(
             if (detailed) {
                 drawText(canvas, if (showIdleLabel) context.getString(R.string.guidance_waiting) else context.getString(preparationStage.labelRes), left + dp(12f), top + dp(40f), 22f)
             } else {
-                drawSimplePreparation(canvas, left, top, right, bottom)
+                when (phase) {
+                    RibbonDisplayPhase.ARRIVED -> drawSimpleArrived(canvas, left, top, right, bottom)
+                    else -> drawSimplePreparation(canvas, left, top, right, bottom)
+                }
             }
             return
         }
@@ -225,8 +248,8 @@ class RouteRibbonView @JvmOverloads constructor(
             bandHalfWidth = bandHalfWidth,
             dotRadius = dotRadius,
             offRoute = current.offRoute,
-            left = left + dp(8f),
-            right = right - dp(8f),
+            left = ribbonPointBounds(left, right, dotRadius).left,
+            right = ribbonPointBounds(left, right, dotRadius).right,
         )
         val centerY = (top + bottom) / 2f
         pointOutlinePaint.color = token(R.color.tn_surface)
@@ -260,34 +283,64 @@ class RouteRibbonView @JvmOverloads constructor(
             token(R.color.tn_text_sub2),
             Paint.Align.RIGHT,
         )
-        val legend = when (ribbonLegendFor(current)) {
-            RibbonLegend.ON_ROUTE -> R.string.ribbon_legend_on_route
-            RibbonLegend.OFF_ROUTE_BAND_RIGHT -> R.string.ribbon_legend_off_band_right
-            RibbonLegend.OFF_ROUTE_BAND_LEFT -> R.string.ribbon_legend_off_band_left
-        }
-        drawText(
-            canvas,
-            context.getString(legend),
-            left + dp(12f),
-            bottom - dp(10f),
-            13f,
-            token(R.color.tn_text_sub),
-            bold = false,
-        )
     }
 
     private fun drawSimplePreparation(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float) {
         simpleBoxPaint.color = token(R.color.tn_ribbon_box)
         canvas.drawRoundRect(left, top, right, bottom, dp(14f), dp(14f), simpleBoxPaint)
+        val centerX = (left + right) / 2f
+        val width = (right - left).coerceAtLeast(1f)
+        val bandHalfWidth = (width * 0.20f).coerceAtLeast(dp(12f))
+        bandPaint.color = token(R.color.tn_ribbon_band)
+        canvas.drawRect(centerX - bandHalfWidth, top, centerX + bandHalfWidth, bottom, bandPaint)
+        axisPaint.color = token(R.color.tn_primary)
+        axisPaint.strokeWidth = dp(4f)
+        canvas.drawLine(centerX, top, centerX, bottom, axisPaint)
+        val label = when (phase) {
+            RibbonDisplayPhase.APPROACHING -> context.getString(R.string.guide_ribbon_approach_hint)
+            else -> if (showIdleLabel) context.getString(R.string.guidance_waiting) else context.getString(preparationStage.labelRes)
+        }
+        textPaint.textSize = sp(13f)
+        textPaint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        val pillWidth = textPaint.measureText(label) + dp(24f)
+        val pillHeight = dp(28f)
+        val pillLeft = (centerX - pillWidth / 2f).coerceAtLeast(left + dp(4f))
+        val pillRight = (centerX + pillWidth / 2f).coerceAtMost(right - dp(4f))
+        val centerY = (top + bottom) / 2f
+        simpleBoxPaint.color = token(R.color.tn_card_dark)
+        canvas.drawRoundRect(pillLeft, centerY - pillHeight / 2f, pillRight, centerY + pillHeight / 2f, pillHeight / 2f, pillHeight / 2f, simpleBoxPaint)
         drawText(
             canvas,
-            if (showIdleLabel) context.getString(R.string.guidance_waiting) else context.getString(preparationStage.labelRes),
-            left + dp(14f),
-            top + dp(28f),
-            16f,
-            token(R.color.tn_text_sub),
-            bold = false,
+            label,
+            centerX,
+            centerY + dp(4f),
+            13f,
+            token(R.color.tn_surface),
+            Paint.Align.CENTER,
         )
+    }
+
+    private fun drawSimpleArrived(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float) {
+        simpleBoxPaint.color = token(R.color.tn_ribbon_box)
+        canvas.drawRoundRect(left, top, right, bottom, dp(14f), dp(14f), simpleBoxPaint)
+        val centerX = (left + right) / 2f
+        val bandHalfWidth = ((right - left) * 0.20f).coerceAtLeast(dp(12f))
+        bandPaint.color = token(R.color.tn_ribbon_band)
+        canvas.drawRect(centerX - bandHalfWidth, top, centerX + bandHalfWidth, bottom, bandPaint)
+        axisPaint.color = token(R.color.tn_primary)
+        axisPaint.strokeWidth = dp(4f)
+        canvas.drawLine(centerX, top, centerX, bottom, axisPaint)
+        val centerY = (top + bottom) / 2f
+        pointOutlinePaint.color = token(R.color.tn_surface)
+        canvas.drawCircle(centerX, centerY, dp(14f), pointOutlinePaint)
+        pointPaint.color = token(R.color.tn_primary)
+        canvas.drawCircle(centerX, centerY, dp(11f), pointPaint)
+    }
+
+    private fun ribbonPointBounds(left: Float, right: Float, dotRadiusPx: Float): GuideCardLayout.RibbonPointBounds {
+        val density = resources.displayMetrics.density
+        val boundsDp = GuideCardLayout.ribbonPointBounds(left / density, right / density, dotRadiusPx / density)
+        return GuideCardLayout.RibbonPointBounds(boundsDp.left * density, boundsDp.right * density)
     }
     private fun drawText(
         canvas: Canvas,
@@ -315,6 +368,8 @@ class RouteRibbonView @JvmOverloads constructor(
 }
 
 internal enum class RibbonLegend { ON_ROUTE, OFF_ROUTE_BAND_RIGHT, OFF_ROUTE_BAND_LEFT }
+
+private enum class RibbonDisplayPhase { PREPARATION, APPROACHING, ROUTE, ARRIVED }
 
 internal fun ribbonLegendFor(state: RouteRibbonState): RibbonLegend = when {
     !state.offRoute -> RibbonLegend.ON_ROUTE

@@ -14,6 +14,27 @@ import kotlin.test.assertTrue
 
 class GuideStatusTextTest {
     @Test
+    fun newGuideStringResourcesAreCoveredByTheStrictNameMapper() {
+        listOf(
+            R.string.guide_status_approaching,
+            R.string.guide_approach_notification_content,
+            R.string.guide_approach_north,
+            R.string.guide_approach_northeast,
+            R.string.guide_approach_east,
+            R.string.guide_approach_southeast,
+            R.string.guide_approach_south,
+            R.string.guide_approach_southwest,
+            R.string.guide_approach_west,
+            R.string.guide_approach_northwest,
+            R.string.guide_approach_distance_label,
+            R.string.guide_approach_direction_label,
+            R.string.guide_confirming_destination_label,
+            R.string.guide_value_unavailable,
+            R.string.guide_next_turn_none,
+        ).forEach { assertTrue(resourceName(it).isNotBlank()) }
+    }
+
+    @Test
     fun waitingDistanceComesFromActualEngineFramesAndRetentionClearsOnExit() {
         val route = RouteModel.fromGpx(
             """<gpx><trk><trkseg>
@@ -51,20 +72,66 @@ class GuideStatusTextTest {
     }
 
     @Test
-    fun waitingHasPriorityAndDistanceCanBeMissing() {
+    fun waitingAndPreEntryUseApproachingPresentationAndDistanceCanBeMissing() {
         val waiting = GuideStatusText.present(
             GuideStatusValues(ribbon = ribbon(offRoute = true), waiting = true, waitingDistanceMeters = 450.0),
         )
-        assertEquals(GuideStatusKind.WAITING, waiting.kind)
+        assertEquals(GuideStatusKind.APPROACHING, waiting.kind)
         assertEquals(
-            TestStrings.text("guide_status_waiting_distance", render(GuideStatusText.formatDistance(450.0))),
-            render(waiting.summary),
+            TestStrings.text("guide_status_approaching"), render(waiting.summary),
         )
+        assertEquals("450m", render(waiting.approachDistance!!))
+        assertEquals("—", render(waiting.approachDirection!!))
+        assertEquals("경로까지 450m", render(waiting.notificationContent))
         assertEquals(
-            TestStrings.text("guide_status_waiting"),
-            render(GuideStatusText.present(GuideStatusValues(ribbon = null, waiting = true)).summary),
+            GuideStatusKind.APPROACHING,
+            GuideStatusText.present(GuideStatusValues(ribbon = null, enteredRoute = false)).kind,
         )
-        assertEquals(render(waiting.auxiliary!!), render(waiting.notificationContent))
+        assertEquals("—", render(GuideStatusText.present(GuideStatusValues(ribbon = null, enteredRoute = false)).approachDistance!!))
+        assertEquals("—", render(GuideStatusText.present(GuideStatusValues(ribbon = null, enteredRoute = false)).approachDirection!!))
+        assertEquals("경로까지 —", render(GuideStatusText.present(GuideStatusValues(ribbon = null, enteredRoute = false)).notificationContent))
+    }
+
+    @Test
+    fun approachingUsesTheLatestBearingWithEightWayCardinalRounding() {
+        val cases = listOf(
+            0.0 to "북쪽", 23.0 to "북동쪽", 90.0 to "동쪽", 180.0 to "남쪽",
+            270.0 to "서쪽", 359.0 to "북쪽", -1.0 to "북쪽",
+        )
+        cases.forEach { (bearing, expected) ->
+            val value = GuideStatusText.present(
+                GuideStatusValues(ribbon = null, enteredRoute = false, approachBearingDegrees = bearing),
+            ).approachDirection!!
+            assertEquals(expected, render(value), "bearing=$bearing")
+        }
+    }
+
+    @Test
+    fun statusPriorityIsArrivalThenApproachingThenDirectionThenOffRoute() {
+        val offRoute = ribbon(offRoute = true, direction = ProgressDirection.FORWARD)
+        assertEquals(GuideStatusKind.ARRIVED, GuideStatusText.present(GuideStatusValues(
+            ribbon = offRoute, waiting = true, enteredRoute = false, arrived = true,
+        )).kind)
+        assertEquals(GuideStatusKind.APPROACHING, GuideStatusText.present(GuideStatusValues(
+            ribbon = offRoute, enteredRoute = false, startupPending = true,
+        )).kind)
+        assertEquals(GuideStatusKind.DIRECTION_CONFIRMING, GuideStatusText.present(GuideStatusValues(
+            ribbon = offRoute.copy(direction = ProgressDirection.UNKNOWN), startupPending = true,
+        )).kind)
+        assertEquals(GuideStatusKind.OFF_ROUTE, GuideStatusText.present(GuideStatusValues(ribbon = offRoute)).kind)
+    }
+
+    @Test
+    fun confirmingAndOnRouteWithoutEtaOrTurnKeepPlaceholderRows() {
+        val confirming = GuideStatusText.present(GuideStatusValues(ribbon = null))
+        assertEquals("조금 걸으면 방향을 잡아요", render(confirming.auxiliary!!))
+        assertEquals("목적지까지", render(confirming.remainingSubject!!))
+        assertEquals("—", render(confirming.remainingDistance!!))
+        assertEquals("—", render(confirming.remainingEta!!))
+
+        val onRoute = GuideStatusText.present(GuideStatusValues(ribbon = ribbon(turn = null, remainingSeconds = null)))
+        assertEquals("다음 꺾임 없음", render(onRoute.nextTurnMissing!!))
+        assertNull(onRoute.remainingEta)
     }
 
     @Test
@@ -293,6 +360,8 @@ class GuideStatusTextTest {
     private fun resourceName(resourceId: Int): String = when (resourceId) {
         R.string.guide_status_waiting -> "guide_status_waiting"
         R.string.guide_status_waiting_distance -> "guide_status_waiting_distance"
+        R.string.guide_status_approaching -> "guide_status_approaching"
+        R.string.guide_approach_notification_content -> "guide_approach_notification_content"
         R.string.guide_status_direction_confirming -> "guide_status_direction_confirming"
         R.string.guide_status_off_route -> "guide_status_off_route"
         R.string.guide_status_return_prompt -> "guide_status_return_prompt"
@@ -312,6 +381,19 @@ class GuideStatusTextTest {
         R.string.guide_eta_hours_minutes -> "guide_eta_hours_minutes"
         R.string.guide_direction_left -> "guide_direction_left"
         R.string.guide_direction_right -> "guide_direction_right"
+        R.string.guide_approach_north -> "guide_approach_north"
+        R.string.guide_approach_northeast -> "guide_approach_northeast"
+        R.string.guide_approach_east -> "guide_approach_east"
+        R.string.guide_approach_southeast -> "guide_approach_southeast"
+        R.string.guide_approach_south -> "guide_approach_south"
+        R.string.guide_approach_southwest -> "guide_approach_southwest"
+        R.string.guide_approach_west -> "guide_approach_west"
+        R.string.guide_approach_northwest -> "guide_approach_northwest"
+        R.string.guide_approach_distance_label -> "guide_approach_distance_label"
+        R.string.guide_approach_direction_label -> "guide_approach_direction_label"
+        R.string.guide_value_unavailable -> "guide_value_unavailable"
+        R.string.guide_confirming_destination_label -> "guide_confirming_destination_label"
+        R.string.guide_next_turn_none -> "guide_next_turn_none"
         R.string.guide_tone_button_enabled -> "guide_tone_button_enabled"
         R.string.guide_tone_button_disabled -> "guide_tone_button_disabled"
         else -> error("Unknown resource ID: $resourceId")

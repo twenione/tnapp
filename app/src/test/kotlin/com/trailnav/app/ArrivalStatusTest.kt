@@ -97,6 +97,22 @@ class ArrivalStatusTest {
     }
 
     @Test
+    fun arrivalCarriesWalkedDistanceAndActiveRouteName() {
+        val presentation = GuideStatusText.present(
+            GuideStatusValues(
+                ribbon = null,
+                arrived = true,
+                walkedMeters = 1_234.0,
+                elapsedMillis = 60_000L,
+                routeName = "강변 코스",
+            ),
+        )
+        assertEquals("1.2 km", render(assertNotNull(presentation.arrivedWalked)))
+        assertEquals("강변 코스", presentation.arrivedRouteName)
+        assertEquals("1분", render(assertNotNull(presentation.arrivedElapsed)))
+    }
+
+    @Test
     fun elapsedFunctionHandlesMissingAndNegativeDurationsAndWalkedDistanceIsShared() {
         assertEquals(4_000L, arrivalElapsedMillis(1_000L, 5_000L))
         assertNull(arrivalElapsedMillis(null, 5_000L))
@@ -223,6 +239,8 @@ class ArrivalStatusTest {
         R.string.guide_eta_minutes -> "guide_eta_minutes"
         R.string.guide_eta_hours -> "guide_eta_hours"
         R.string.guide_eta_hours_minutes -> "guide_eta_hours_minutes"
+        R.string.guide_distance_meters -> "guide_distance_meters"
+        R.string.guide_distance_kilometers -> "guide_distance_kilometers"
         else -> error("Unknown Android string resource: $resourceId")
     }
 

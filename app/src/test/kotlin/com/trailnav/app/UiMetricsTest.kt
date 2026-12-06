@@ -14,6 +14,7 @@ class UiMetricsTest {
     fun buttonSizesMatchTheLookAndFeelTable() {
         assertButtonSize(UiMetrics.ButtonSize.RETURN, 84, 18, 24)
         assertButtonSize(UiMetrics.ButtonSize.LARGE, 64, 16, 20)
+        assertButtonSize(UiMetrics.ButtonSize.REGULAR, 56, 16, 20)
         assertButtonSize(UiMetrics.ButtonSize.MEDIUM, 52, 16, 18)
         assertButtonSize(UiMetrics.ButtonSize.SMALL, 48, 10, 16)
         UiMetrics.ButtonSize.values().forEach { size ->
