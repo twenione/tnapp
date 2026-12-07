@@ -26,6 +26,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -55,7 +56,7 @@ import kotlin.math.roundToInt
 
 /** Minimal route list/import screen for Phase 2; maps and turn previews are later phases. */
 class MainActivity : AppCompatActivity() {
-    private lateinit var status: TextView
+    private lateinit var homeNotice: HomeNoticeBar
     private lateinit var routeListAdapter: RouteListAdapter
     private val savedRoutes = mutableListOf<SavedRoute>()
     private lateinit var startButton: Button
@@ -148,6 +149,7 @@ class MainActivity : AppCompatActivity() {
                     wideGapCount = route.quality.gapOver100Count,
                     originalFileName = originalFileName,
                     closed = importedGpx.closed,
+                    gpxName = importedGpx.gpxName,
                 )
             } ?: throw IllegalStateException(getString(R.string.main_gpx_read_failed))
             try {
@@ -159,8 +161,8 @@ class MainActivity : AppCompatActivity() {
             val selected = RouteCatalog.upsert(savedRoutes, imported)
             RouteCatalog.save(this, savedRoutes, selected.uri)
             selectSavedRoute(selected)
-            if (alreadyImported && status.text.isEmpty()) {
-                status.text = getString(R.string.route_import_already_exists, selected.displayName)
+            if (alreadyImported) {
+                homeNotice.show(getString(R.string.route_import_already_exists, selected.displayName))
             }
             routeListAdapter.notifyDataSetChanged()
             importWarning?.let { warning ->
@@ -174,7 +176,7 @@ class MainActivity : AppCompatActivity() {
             // The wildcard picker can show provider files whose MIME type is
             // generic or unknown. Keep the picker broad, then reject invalid
             // content here without crashing or replacing the current route.
-            status.text = getString(R.string.main_route_file_read_failed)
+            homeNotice.show(getString(R.string.main_route_file_read_failed))
         }
     }
 
@@ -188,18 +190,6 @@ class MainActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        status = TextView(this).apply {
-            text = ""
-            visibility = View.GONE
-            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
-        }
-        status.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                status.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
-            }
-            override fun afterTextChanged(s: Editable?) = Unit
-        })
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -208,30 +198,24 @@ class MainActivity : AppCompatActivity() {
             text = getString(R.string.main_home_title)
             UiKit.applyText(this, UiKit.TextRole.SCREEN_TITLE)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(Button(this).apply {
-            text = getString(R.string.main_home_export)
-            setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_schedule, 0, 0, 0)
-            compoundDrawableTintList = ContextCompat.getColorStateList(this@MainActivity, R.color.tn_text)
-            compoundDrawablePadding = dp(4f)
-            UiKit.styleButton(this, UiKit.ButtonStyle.NEUTRAL_OUTLINE, UiMetrics.ButtonSize.SMALL)
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, SessionExportActivity::class.java))
-            }
-        })
-        header.addView(Button(this).apply {
-            text = getString(R.string.main_home_settings)
-            setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_settings, 0, 0, 0)
-            compoundDrawableTintList = ContextCompat.getColorStateList(this@MainActivity, R.color.tn_text)
-            compoundDrawablePadding = dp(4f)
-            UiKit.styleButton(this, UiKit.ButtonStyle.NEUTRAL_OUTLINE, UiMetrics.ButtonSize.SMALL)
+        header.addView(ImageButton(this).apply {
+            setImageResource(R.drawable.ic_settings)
+            imageTintList = ContextCompat.getColorStateList(this@MainActivity, R.color.tn_text)
+            background = null
+            contentDescription = getString(R.string.main_home_settings)
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
-        })
+        }, LinearLayout.LayoutParams(dp(48f), dp(48f)))
+        val listHeading = TextView(this).apply {
+            text = getString(R.string.main_home_list_heading)
+            UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text_sub)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
         val importButton = Button(this).apply {
             text = getString(R.string.main_import_gpx)
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_add, 0, 0, 0)
             compoundDrawableTintList = ContextCompat.getColorStateList(this@MainActivity, R.color.tn_text)
             compoundDrawablePadding = dp(4f)
-            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.MEDIUM)
+            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.REGULAR)
             setOnClickListener { openGpx.launch(ROUTE_PICKER_MIME_TYPES) }
         }
         startButton = Button(this).apply {
@@ -277,13 +261,27 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             ))
+            homeNotice = HomeNoticeBar(this@MainActivity)
+            addView(homeNotice, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM,
+            ))
         }
 
         root.addView(header)
-        root.addView(status)
+        root.addView(listHeading, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply {
+            topMargin = dp(8f)
+            bottomMargin = dp(8f)
+        })
         root.addView(listContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(importButton)
-        root.addView(startButton)
+        root.addView(importButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(startButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10f)
+        })
         setContentView(root)
         val horizontalPadding = dp(UiMetrics.SCREEN_SIDE_MARGIN_DP.toFloat())
         val bottomPadding = dp(24f)
@@ -327,7 +325,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         unregisterReceiver(serviceStateReceiver)
+        homeNotice.hide()
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        homeNotice.cancelPendingRemoval()
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -345,7 +349,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_SELECTED_ROUTE_URI, selectedRoute?.toString())
-        outState.putString(KEY_STATUS, status.text.toString())
         outState.putBoolean(KEY_PENDING_GUIDE_PREPARATION, pendingGuidePreparation)
         super.onSaveInstanceState(outState)
     }
@@ -353,7 +356,6 @@ class MainActivity : AppCompatActivity() {
     private fun restoreUiState(savedInstanceState: Bundle?) {
         if (savedInstanceState != null) {
             selectedRoute = savedInstanceState.getString(KEY_SELECTED_ROUTE_URI)?.let(Uri::parse)
-            savedInstanceState.getString(KEY_STATUS)?.let { status.text = it }
             pendingGuidePreparation = savedInstanceState.getBoolean(KEY_PENDING_GUIDE_PREPARATION, false)
         }
     }
@@ -378,9 +380,9 @@ class MainActivity : AppCompatActivity() {
         routeListAdapter.notifyDataSetChanged()
         RouteCatalog.save(this, savedRoutes, route.uri)
         if (!RouteCatalog.isReadable(this, route)) {
-            status.text = getString(R.string.saved_route_permission_missing)
+            homeNotice.show(getString(R.string.saved_route_permission_missing))
         } else {
-            status.text = ""
+            homeNotice.show(null)
         }
         refreshStartButtonEnabled()
     }
@@ -414,8 +416,8 @@ class MainActivity : AppCompatActivity() {
             selectedSavedRoute = replacement
             selectedRoute = replacement?.let { Uri.parse(it.uri) }
             when {
-                replacement == null -> status.text = ""
-                !RouteCatalog.isReadable(this, replacement) -> status.text = getString(R.string.saved_route_permission_missing)
+                replacement == null -> homeNotice.show(null)
+                !RouteCatalog.isReadable(this, replacement) -> homeNotice.show(getString(R.string.saved_route_permission_missing))
             }
         }
         refreshStartButtonEnabled()
@@ -667,7 +669,7 @@ class MainActivity : AppCompatActivity() {
     private fun openRouteInMap(route: SavedRoute) {
         val uri = Uri.parse(route.uri)
         if (!RouteCatalog.isReadable(this, route)) {
-            status.text = getString(R.string.saved_route_permission_missing)
+            homeNotice.show(getString(R.string.saved_route_permission_missing))
             return
         }
 
@@ -692,7 +694,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         if (requiresUserChoice(discovery.merge.candidates)) {
-            status.text = discoveryLine
+            homeNotice.show(discoveryLine)
             showMapChoiceDialog(discovery, diagnostics)
         } else {
             runMapFallback(discovery, diagnostics)
@@ -779,10 +781,10 @@ class MainActivity : AppCompatActivity() {
         }
         val success = outcome.successCombo
         if (success != null) {
-            status.text = getString(R.string.map_open_success, candidate.label, success.uriKind.label, success.shape.label)
+            homeNotice.show(getString(R.string.map_open_success, candidate.label, success.uriKind.label, success.shape.label))
         } else {
             val message = getString(R.string.map_open_failure, candidate.label, outcome.lastReason)
-            status.text = message
+            homeNotice.show(message)
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
     }
@@ -805,7 +807,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         outcome.successShape?.let { shape ->
-            status.text = getString(R.string.map_fallback_success, shape.label)
+            homeNotice.show(getString(R.string.map_fallback_success, shape.label))
             return
         }
         showMapUnavailable(mapFallbackDiagnostic(discovery.counts, outcome, diagnostics))
@@ -828,7 +830,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMapUnavailable(diagnostic: String? = null) {
         val message = getString(R.string.map_app_unavailable)
-        status.text = if (diagnostic.isNullOrBlank()) message else "$message\n$diagnostic"
+        homeNotice.show(if (diagnostic.isNullOrBlank()) message else "$message\n$diagnostic")
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
@@ -1134,7 +1136,7 @@ class MainActivity : AppCompatActivity() {
         startFlowInProgress = false
         startFlowAwaitingExternalResult = false
         startFlowAwaitingSettingsCheck = false
-        if (message != null) status.text = message
+        if (message != null) homeNotice.show(message)
         refreshStartButtonEnabled()
     }
 
@@ -1163,12 +1165,10 @@ class MainActivity : AppCompatActivity() {
         NavigationPreferences.saveRoundTripEnabled(this, roundTripEnabled)
         NavigationPreferences.saveActiveRouteName(this, savedRoute.displayName)
         ContextCompat.startForegroundService(this, intent)
-        status.text = getString(R.string.guidance_service_started)
     }
 
     companion object {
         private const val KEY_SELECTED_ROUTE_URI = "selected_route_uri"
-        private const val KEY_STATUS = "status"
         private const val KEY_PENDING_GUIDE_PREPARATION = "pending_guide_preparation"
         private const val ROUTE_MENU_GROUP_ACTIONS = 1
         private const val ROUTE_MENU_GROUP_DELETE = 2

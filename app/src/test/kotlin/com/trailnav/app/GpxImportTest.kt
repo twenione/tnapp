@@ -8,7 +8,7 @@ import kotlin.test.assertFails
 
 class GpxImportTest {
     @Test
-    fun trackNameWinsAndWhitespaceIsNormalized() {
+    fun fileNameWinsAndInternalTrackNameIsPreserved() {
         val xml = """
             <gpx>
               <metadata><name>Metadata name</name></metadata>
@@ -18,20 +18,23 @@ class GpxImportTest {
             </gpx>
         """.trimIndent()
 
-        assertEquals("Morning ridge walk", GpxImport.displayName(xml, "file.gpx", "fallback"))
+        assertEquals("file", GpxImport.displayName(xml, "file.gpx", "fallback"))
+        assertEquals("Morning ridge walk", GpxImport.gpxInternalName(xml))
     }
 
     @Test
-    fun routeNameIsUsedWhenTrackNameIsMissingOrBlank() {
+    fun internalRouteNameFollowsMissingOrBlankTrackName() {
         val xml = "<gpx><trk><name>  </name></trk><rte><name>Route name</name></rte></gpx>"
 
-        assertEquals("Route name", GpxImport.displayName(xml, "file.gpx", "fallback"))
+        assertEquals("Route name", GpxImport.gpxInternalName(xml))
+        assertEquals("Route name", GpxImport.displayName(xml, null, "fallback"))
     }
 
     @Test
-    fun metadataNameIsUsedAfterTrackAndRouteNames() {
+    fun internalMetadataNameFollowsTrackAndRouteNames() {
         val xml = "<gpx><trk/><rte/><metadata><name>Metadata name</name></metadata></gpx>"
 
+        assertEquals("Metadata name", GpxImport.gpxInternalName(xml))
         assertEquals("Metadata name", GpxImport.displayName(xml, null, "fallback"))
     }
 
@@ -51,6 +54,53 @@ class GpxImportTest {
             TestStrings.text("imported_route_fallback_name"),
             GpxImport.displayName("<gpx/>", null, TestStrings.text("imported_route_fallback_name")),
         )
+    }
+
+    @Test
+    fun importUsesPathFallbackOnlyWhenLastSegmentEndsInGpx() {
+        val xml = namedRouteGpx("Internal route")
+
+        val namedFallback = GpxImport.importGpx(
+            content = xml,
+            fileName = null,
+            fallbackFileName = "primary:Download/b.gpx",
+            fallbackName = "GPX 경로",
+        )
+        val uppercaseExtension = GpxImport.importGpx(
+            content = xml,
+            fileName = null,
+            fallbackFileName = "primary:Download/c.GPX",
+            fallbackName = "GPX 경로",
+        )
+        val opaqueId = GpxImport.importGpx(
+            content = xml,
+            fileName = null,
+            fallbackFileName = "msf:1234",
+            fallbackName = "GPX 경로",
+        )
+        val textPath = GpxImport.importGpx(
+            content = xml,
+            fileName = null,
+            fallbackFileName = "primary:Download/d.txt",
+            fallbackName = "GPX 경로",
+        )
+
+        assertEquals("b", namedFallback.displayName)
+        assertEquals("Internal route", namedFallback.gpxName)
+        assertEquals("c", uppercaseExtension.displayName)
+        assertEquals("Internal route", opaqueId.displayName)
+        assertEquals("Internal route", textPath.displayName)
+    }
+
+    @Test
+    fun blankFileNameFallsThroughToInternalNameAndMissingInternalNameUsesFallback() {
+        val named = GpxImport.importGpx(namedRouteGpx("Internal route"), "  ", null, "GPX 경로")
+        val unnamed = GpxImport.importGpx(routeGpx("37.0", "37.01"), null, "msf:1234", "GPX 경로")
+
+        assertEquals("Internal route", named.displayName)
+        assertEquals("Internal route", named.gpxName)
+        assertEquals("GPX 경로", unnamed.displayName)
+        assertEquals(null, unnamed.gpxName)
     }
 
     @Test
@@ -102,4 +152,7 @@ class GpxImportTest {
 
     private fun routeGpx(firstLatitude: String, lastLatitude: String): String =
         """<gpx><trk><trkseg><trkpt lat="$firstLatitude" lon="127.0"/><trkpt lat="$lastLatitude" lon="127.0"/></trkseg></trk></gpx>"""
+
+    private fun namedRouteGpx(name: String): String =
+        """<gpx><trk><name>$name</name><trkseg><trkpt lat="37.0" lon="127.0"/><trkpt lat="37.01" lon="127.0"/></trkseg></trk></gpx>"""
 }

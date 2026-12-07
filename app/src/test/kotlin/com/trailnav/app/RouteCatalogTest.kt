@@ -18,6 +18,7 @@ class RouteCatalogTest {
             wideGapCount = 1,
             originalFileName = "source-old.gpx",
             closed = false,
+            gpxName = "Old GPX title",
         )
         val routes = mutableListOf(existing)
 
@@ -34,6 +35,7 @@ class RouteCatalogTest {
                 wideGapCount = 3,
                 originalFileName = "source-new.gpx",
                 closed = true,
+                gpxName = "New GPX title",
             ),
         )
 
@@ -47,6 +49,7 @@ class RouteCatalogTest {
         assertEquals(3, refreshed.wideGapCount)
         assertEquals("source-old.gpx", refreshed.originalFileName)
         assertEquals(false, refreshed.closed)
+        assertEquals("Old GPX title", refreshed.gpxName)
         assertEquals(refreshed, routes.single())
     }
 
@@ -64,12 +67,14 @@ class RouteCatalogTest {
                 addedAt = 20L,
                 originalFileName = "new.gpx",
                 closed = true,
+                gpxName = "Inner title",
             ),
         )
 
         assertEquals("old.gpx", refreshed.displayName)
         assertEquals("new.gpx", refreshed.originalFileName)
         assertEquals(true, refreshed.closed)
+        assertEquals("Inner title", refreshed.gpxName)
         assertEquals(10L, refreshed.addedAt)
     }
 
@@ -77,17 +82,18 @@ class RouteCatalogTest {
     fun extendedFieldsRoundTripAndLegacyFieldsDefaultToNull() {
         val original = SavedRoute(
             "content://route", "trail.gpx", "abc123", 1_000.0, 10L,
-            "ok", 2, 3, "trail.gpx", false,
+            "ok", 2, 3, "trail.gpx", false, "GPX title",
         )
         val stored = RouteCatalog.encodeStoredRoute(original)
 
         assertEquals(original, RouteCatalog.decodeStoredRoute(stored))
         assertEquals(null, RouteCatalog.decodeStoredRoute(stored - "gap100")?.wideGapCount)
 
-        val legacy = RouteCatalog.decodeStoredRoute(stored - "origName" - "closed")
+        val legacy = RouteCatalog.decodeStoredRoute(stored - "origName" - "closed" - "gpxName")
         assertEquals(null, legacy?.originalFileName)
         assertEquals(null, legacy?.closed)
-        assertEquals(original.copy(originalFileName = null, closed = null), legacy)
+        assertEquals(null, legacy?.gpxName)
+        assertEquals(original.copy(originalFileName = null, closed = null, gpxName = null), legacy)
     }
 
     @Test

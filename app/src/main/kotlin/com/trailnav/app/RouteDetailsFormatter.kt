@@ -73,6 +73,9 @@ internal object RouteDetailsFormatter {
                     )
                 }
                 add(RouteDetailRow(R.string.route_detail_label_original_name, originalNameValue))
+                route.gpxName?.takeIf { it.isNotBlank() }?.let { name ->
+                    add(RouteDetailRow(R.string.route_detail_label_gpx_name, RouteDetailValue.Literal(name)))
+                }
             },
             warnings = warnings,
         )

@@ -15,6 +15,7 @@ internal data class SavedRoute(
     val wideGapCount: Int? = null,
     val originalFileName: String? = null,
     val closed: Boolean? = null,
+    val gpxName: String? = null,
 )
 
 internal object RouteCatalog {
@@ -42,6 +43,7 @@ internal object RouteCatalog {
                     } else {
                         null
                     },
+                    "gpxName" to prefs.getString(key(index, "gpxName"), null),
                 ),
             )
         }.toMutableList()
@@ -88,6 +90,7 @@ internal object RouteCatalog {
             wideGapCount = incoming.wideGapCount,
             originalFileName = existing.originalFileName ?: incoming.originalFileName,
             closed = existing.closed ?: incoming.closed,
+            gpxName = existing.gpxName ?: incoming.gpxName,
         )
         routes[duplicateIndex] = refreshed
         return refreshed
@@ -130,6 +133,7 @@ internal object RouteCatalog {
         route.wideGapCount?.let { put("gap100", it.toString()) }
         route.originalFileName?.let { put("origName", it) }
         route.closed?.let { put("closed", it) }
+        route.gpxName?.let { put("gpxName", it) }
     }
 
     internal fun decodeStoredRoute(fields: Map<String, Any?>): SavedRoute? {
@@ -145,6 +149,7 @@ internal object RouteCatalog {
             wideGapCount = (fields["gap100"] as? String)?.toIntOrNull(),
             originalFileName = fields["origName"] as? String,
             closed = fields["closed"] as? Boolean,
+            gpxName = fields["gpxName"] as? String,
         )
     }
 
