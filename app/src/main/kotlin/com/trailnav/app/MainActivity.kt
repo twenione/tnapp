@@ -631,8 +631,7 @@ class MainActivity : AppCompatActivity() {
             addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         dialog = AlertDialog.Builder(this).setView(scroll).create()
-        dialog.setOnShowListener { UiKit.applyBottomSheet(dialog) }
-        dialog.show()
+        UiKit.showBottomSheet(dialog)
         dialog.setCanceledOnTouchOutside(true)
     }
 
@@ -1111,9 +1110,8 @@ class MainActivity : AppCompatActivity() {
             if (startModeDialog === dialog) startModeDialog = null
             if (startFlowInProgress) finishStartFlow()
         }
+        dialog.window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }
         dialog.setOnShowListener {
-            UiKit.applyBottomSheet(dialog)
-            dialog.window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }
             ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
                 val safeInsets = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
@@ -1128,7 +1126,7 @@ class MainActivity : AppCompatActivity() {
             }
             ViewCompat.requestApplyInsets(content)
         }
-        dialog.show()
+        UiKit.showBottomSheet(dialog)
         dialog.setCanceledOnTouchOutside(true)
     }
 
