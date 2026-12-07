@@ -8,6 +8,12 @@ import kotlin.test.assertTrue
 
 class FirstRunStateTest {
     @Test
+    fun firstRunStartRequiresLocationPermission() {
+        assertTrue(firstRunStartEnabled(locationGranted = true))
+        assertFalse(firstRunStartEnabled(locationGranted = false))
+    }
+
+    @Test
     fun permissionRowStateDistinguishesGrantedRequestableAndPermanentDenial() {
         assertEquals(PermissionRowState.GRANTED, permissionRowState(true, false, false))
         assertEquals(PermissionRowState.CAN_REQUEST, permissionRowState(false, false, false))

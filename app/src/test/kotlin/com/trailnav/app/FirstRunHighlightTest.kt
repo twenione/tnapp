@@ -7,13 +7,9 @@ import kotlin.test.assertFalse
 
 class FirstRunHighlightTest {
     @Test
-    fun returnsFirstUndoneRowOrNull() {
-        assertEquals(0, firstUndoneRow(listOf(false, false, false, false)))
-        assertEquals(1, firstUndoneRow(listOf(true, false, false, false)))
-        assertEquals(2, firstUndoneRow(listOf(true, true, false, false)))
-        assertEquals(1, firstUndoneRow(listOf(true, false, true, false)))
-        assertEquals(null, firstUndoneRow(listOf(true, true, true, true)))
-        assertEquals(null, firstUndoneRow(emptyList()))
+    fun onlyMissingLocationGetsHighlighted() {
+        assertEquals(0, firstRunHighlightIndex(locationGranted = false))
+        assertEquals(null, firstRunHighlightIndex(locationGranted = true))
     }
 
     @Test
@@ -32,4 +28,5 @@ class FirstRunHighlightTest {
         val removedConsentName = "first_run_consent_" + "note"
         assertFalse(Regex("<string\\s+name=\"$removedConsentName\"").containsMatchIn(strings))
     }
+
 }

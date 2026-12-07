@@ -184,6 +184,31 @@ class NavigationPreferencesTest {
 
         assertEquals(defaults, NavigationPreferences.eventSettings(context))
     }
+
+    @Test
+    fun soundCheckHiddenDefaultsFalseAndPersistsIndependently() {
+        val context = InMemoryPreferencesContext()
+        val eventDefaults = NavigationPreferences.eventSettings(context)
+
+        assertFalse(NavigationPreferences.soundCheckHidden(context))
+        assertFalse(context.preferences.contains("sound_check_hidden"))
+
+        NavigationPreferences.saveSoundCheckHidden(context, true)
+        assertTrue(NavigationPreferences.soundCheckHidden(context))
+        assertEquals(true, context.preferences.all["sound_check_hidden"])
+
+        val eventDraft = EventSettingsUi.checkedItems(NavigationPreferences.eventSettings(context))
+        val resetDefaults = NavigationSettingsUi.resetToDefaults(eventDraft)
+        NavigationPreferences.saveEventSettings(context, EventSettingsUi.settingsFromCheckedItems(eventDraft))
+        NavigationPreferences.saveOnDemandEnabled(context, resetDefaults.onDemandEnabled)
+        NavigationPreferences.saveOnDemandResponseMode(context, resetDefaults.onDemandResponseMode)
+        assertTrue(NavigationPreferences.soundCheckHidden(context))
+
+        NavigationPreferences.saveSoundCheckHidden(context, false)
+        assertFalse(NavigationPreferences.soundCheckHidden(context))
+        assertEquals(false, context.preferences.all["sound_check_hidden"])
+        assertEquals(eventDefaults, NavigationPreferences.eventSettings(context))
+    }
 }
 
 private class InMemoryPreferencesContext : ContextWrapper(null) {

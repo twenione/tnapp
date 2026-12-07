@@ -66,6 +66,7 @@ internal class GuideActivity : AppCompatActivity() {
     private var lastStatusElapsedMillis: Long? = null
     private var lastSpokenText: String? = null
     private var lastSpokenMeasureKey: String? = null
+    private var soundCheckDialog: AlertDialog? = null
 
     private val serviceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context, intent: Intent) {
@@ -257,6 +258,18 @@ internal class GuideActivity : AppCompatActivity() {
                 moveTaskToBack(true)
             }
         })
+        root.post {
+            if (SoundCheckPolicy.shouldShow(
+                    freshStart = intent.getBooleanExtra(EXTRA_START_WITH_PREPARING, false),
+                    restored = savedInstanceState != null,
+                    hiddenForever = NavigationPreferences.soundCheckHidden(this),
+                ) && !isFinishing && !isDestroyed
+            ) {
+                soundCheckDialog = SoundCheckSheet.show(this) {
+                    NavigationPreferences.saveSoundCheckHidden(this, true)
+                }
+            }
+        }
     }
     override fun onStart() {
         super.onStart()
@@ -282,6 +295,12 @@ internal class GuideActivity : AppCompatActivity() {
     override fun onStop() {
         unregisterReceiver(serviceReceiver)
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        soundCheckDialog?.dismiss()
+        soundCheckDialog = null
+        super.onDestroy()
     }
 
     private fun applyServiceState(state: String) {

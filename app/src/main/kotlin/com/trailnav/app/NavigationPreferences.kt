@@ -21,6 +21,7 @@ internal object NavigationPreferences {
     private const val KEY_ACTIVE_SESSION_ID = "active_session_id"
     private const val KEY_ACTIVE_ROUTE_NAME = "active_route_name"
     private const val KEY_FIRST_RUN_DONE = "first_run_done"
+    private const val KEY_SOUND_CHECK_HIDDEN = "sound_check_hidden"
     private const val KEY_PERMISSION_ASKED_LOCATION = "permission_asked_location"
     private const val KEY_PERMISSION_ASKED_NOTIFICATION = "permission_asked_notification"
 
@@ -147,6 +148,15 @@ internal object NavigationPreferences {
     fun saveFirstRunDone(context: Context, done: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_FIRST_RUN_DONE, done)
+            .apply()
+    }
+
+    fun soundCheckHidden(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SOUND_CHECK_HIDDEN, false)
+
+    fun saveSoundCheckHidden(context: Context, hidden: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SOUND_CHECK_HIDDEN, hidden)
             .apply()
     }
 

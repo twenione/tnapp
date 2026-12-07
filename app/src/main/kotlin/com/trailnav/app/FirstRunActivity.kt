@@ -5,7 +5,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.GradientDrawable
-import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -35,15 +34,9 @@ class FirstRunActivity : AppCompatActivity() {
     private lateinit var notificationAction: Button
     private lateinit var batteryState: TextView
     private lateinit var batteryAction: Button
-    private lateinit var soundState: TextView
-    private lateinit var soundListenAction: Button
-    private lateinit var soundHeardAction: Button
-    private lateinit var soundUnavailable: TextView
-    private lateinit var ttsController: TtsController
+    private lateinit var startHint: TextView
+    private lateinit var startButton: Button
     private val rows = mutableListOf<RowViews>()
-    private var soundPlayed = false
-    private var soundPlaying = false
-    private var soundCompleted = false
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -61,9 +54,10 @@ class FirstRunActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            NavigationPreferences.saveFirstRunDone(this, true)
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        setVolumeControlStream(AudioManager.STREAM_MUSIC)
-        soundCompleted = savedInstanceState?.getBoolean(KEY_SOUND_COMPLETED, false) ?: false
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -79,7 +73,7 @@ class FirstRunActivity : AppCompatActivity() {
         content.addView(TextView(this).apply {
             text = getString(R.string.first_run_subtitle)
             UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text_sub)
-            setPadding(0, dp(8), 0, dp(12))
+            setPadding(0, dp(8), 0, 0)
         })
 
         val scroll = ScrollView(this).apply {
@@ -92,7 +86,7 @@ class FirstRunActivity : AppCompatActivity() {
             1f,
         ))
 
-        rows.clear()
+        content.addView(sectionHeading(R.string.first_run_section_required))
         val locationRow = addRow(
             content = content,
             number = 1,
@@ -104,6 +98,7 @@ class FirstRunActivity : AppCompatActivity() {
             setOnClickListener { handleLocationAction() }
         }
 
+        content.addView(sectionHeading(R.string.first_run_section_optional))
         val notificationRow = addRow(
             content = content,
             number = 2,
@@ -126,66 +121,20 @@ class FirstRunActivity : AppCompatActivity() {
             setOnClickListener { openBatterySettings() }
         }
 
-        val soundRow = addRow(
-            content = content,
-            number = 4,
-            title = R.string.first_run_sound_title,
-            description = R.string.first_run_sound_desc,
-            includeAction = false,
-        )
-        soundState = soundRow.state
-        soundUnavailable = TextView(this).apply {
-            text = getString(R.string.first_run_sound_unavailable)
-            UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
-            visibility = View.GONE
-        }
-        soundRow.details.addView(soundUnavailable)
-        soundListenAction = Button(this).apply {
-            text = getString(R.string.first_run_button_listen)
-            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.SMALL)
-            maxLines = 1
-            isEnabled = false
-            setOnClickListener { playSample() }
-        }
-        soundHeardAction = Button(this).apply {
-            text = getString(R.string.first_run_button_heard)
-            UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.SMALL)
-            visibility = View.GONE
-            setOnClickListener {
-                soundCompleted = true
-                refreshRows()
-            }
-        }
-        soundHeardAction.maxLines = 1
-        soundRow.controls.addView(soundListenAction)
-        soundRow.controls.addView(soundHeardAction)
-        soundRow.actions.add(soundListenAction)
-        soundRow.actions.add(soundHeardAction)
-
-        val note = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = roundedBackground(R.color.tn_divider)
-            addView(ImageView(this@FirstRunActivity).apply {
-                setImageResource(R.drawable.ic_error)
-                imageTintList = ContextCompat.getColorStateList(this@FirstRunActivity, R.color.tn_text_sub)
-                contentDescription = null
-            }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) })
-            addView(TextView(this@FirstRunActivity).apply {
-                text = getString(R.string.first_run_lock_screen_note)
-                UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        content.addView(note, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(12) })
-
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        val startButton = Button(this).apply {
+        startHint = TextView(this).apply {
+            text = getString(R.string.first_run_start_hint)
+            UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text_sub)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(4))
+        }
+        footer.addView(startHint, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ))
+        startButton = Button(this).apply {
             text = getString(R.string.first_run_start)
             UiKit.styleButton(this, UiKit.ButtonStyle.PRIMARY, UiMetrics.ButtonSize.LARGE)
             maxLines = 2
@@ -197,7 +146,7 @@ class FirstRunActivity : AppCompatActivity() {
         footer.addView(startButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(UiMetrics.ButtonSize.LARGE.heightDp),
-        ).apply { topMargin = dp(12) })
+        ).apply { topMargin = dp(8) })
         footer.addView(TextView(this).apply {
             text = getString(R.string.first_run_privacy_note)
             UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
@@ -223,24 +172,6 @@ class FirstRunActivity : AppCompatActivity() {
             insets
         }
         ViewCompat.requestApplyInsets(root)
-
-        ttsController = TtsController(
-            context = this,
-            onStatus = {},
-            onReady = { refreshRows() },
-            onInitFailure = {
-                soundUnavailable.visibility = View.VISIBLE
-                soundListenAction.isEnabled = false
-            },
-            onStarted = {},
-            onFinished = { id, outcome ->
-                if (id == SOUND_ITEM_ID) {
-                    soundPlaying = false
-                    if (outcome == TtsController.OUTCOME_DONE) soundPlayed = true
-                    refreshRows()
-                }
-            },
-        )
         refreshRows()
     }
 
@@ -249,14 +180,11 @@ class FirstRunActivity : AppCompatActivity() {
         if (::locationState.isInitialized) refreshRows()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean(KEY_SOUND_COMPLETED, soundCompleted)
-        super.onSaveInstanceState(outState)
-    }
-
-    override fun onDestroy() {
-        if (::ttsController.isInitialized) ttsController.close()
-        super.onDestroy()
+    private fun sectionHeading(stringId: Int): TextView = TextView(this).apply {
+        text = getString(stringId)
+        UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text_sub)
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(0, dp(16), 0, dp(8))
     }
 
     private fun addRow(
@@ -264,7 +192,6 @@ class FirstRunActivity : AppCompatActivity() {
         number: Int,
         title: Int,
         description: Int,
-        includeAction: Boolean = true,
     ): RowViews {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -317,10 +244,10 @@ class FirstRunActivity : AppCompatActivity() {
         val action = Button(this).apply {
             UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.SMALL)
             maxLines = 1
-            visibility = if (includeAction) View.VISIBLE else View.GONE
+            visibility = View.VISIBLE
         }
-        if (includeAction) controls.addView(action)
-        val actions = if (includeAction) mutableListOf(action) else mutableListOf()
+        controls.addView(action)
+        val actions = mutableListOf(action)
         container.addView(badge, LinearLayout.LayoutParams(dp(32), dp(32)).apply {
             marginEnd = dp(16)
         })
@@ -333,7 +260,9 @@ class FirstRunActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply { bottomMargin = dp(UiMetrics.GAP_DP) })
-        return RowViews(container, badge, numberText, checkIcon, details, controls, state, action, actions)
+        val row = RowViews(container, badge, numberText, checkIcon, state, action, actions)
+        rows.add(row)
+        return row
     }
 
     private fun handleLocationAction() {
@@ -356,8 +285,9 @@ class FirstRunActivity : AppCompatActivity() {
     }
 
     private fun locationPermissionState(): PermissionRowState {
-        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
+        val granted =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         return permissionRowState(
             granted = granted,
             askedBefore = NavigationPreferences.permissionAsked(this, NavigationPreferences.PermissionKind.LOCATION),
@@ -377,42 +307,22 @@ class FirstRunActivity : AppCompatActivity() {
     }
 
     private fun refreshRows() {
-        updatePermissionRow(
-            rowState = locationState,
-            action = locationAction,
-            state = locationPermissionState(),
-        )
-        updatePermissionRow(
-            rowState = notificationState,
-            action = notificationAction,
-            state = notificationPermissionState(),
-        )
+        val locationGranted = locationPermissionState() == PermissionRowState.GRANTED
+        updatePermissionRow(locationState, locationAction, locationPermissionState())
+        updatePermissionRow(notificationState, notificationAction, notificationPermissionState())
         val batteryExempt = (getSystemService(POWER_SERVICE) as PowerManager)
             .isIgnoringBatteryOptimizations(packageName)
         updateCompletionRow(batteryState, batteryAction, batteryExempt)
-        if (soundCompleted) {
-            updateCompletionRow(soundState, soundListenAction, true)
-            soundListenAction.visibility = View.VISIBLE
-            soundListenAction.isEnabled = ttsController.isReady && !soundPlaying
-            soundListenAction.text = getString(R.string.first_run_button_listen_again)
-            soundHeardAction.visibility = View.GONE
-        } else {
-            soundState.visibility = View.GONE
-            soundListenAction.visibility = View.VISIBLE
-            soundListenAction.isEnabled = ttsController.isReady && !soundPlaying
-            soundListenAction.text = getString(
-                if (soundPlayed) R.string.first_run_button_listen_again else R.string.first_run_button_listen,
-            )
-            soundHeardAction.visibility = if (soundPlayed) View.VISIBLE else View.GONE
-        }
-        applyHighlight()
+        applyHighlight(locationGranted)
+        val startEnabled = firstRunStartEnabled(locationGranted)
+        startButton.isEnabled = startEnabled
+        startHint.visibility = if (startEnabled) View.GONE else View.VISIBLE
     }
 
-    private fun applyHighlight() {
-        val completed = rows.map { it.state.visibility == View.VISIBLE }
-        val highlightedIndex = firstUndoneRow(completed)
+    private fun applyHighlight(locationGranted: Boolean) {
+        val highlightedIndex = firstRunHighlightIndex(locationGranted)
         rows.forEachIndexed { index, row ->
-            val isComplete = completed[index]
+            val isComplete = row.state.visibility == View.VISIBLE
             val emphasized = highlightedIndex == index
             row.container.background = if (emphasized) {
                 roundedBackground(R.color.tn_warn_tint, R.color.tn_warn, strokeWidthDp = 2)
@@ -426,10 +336,7 @@ class FirstRunActivity : AppCompatActivity() {
                 this,
                 if (emphasized) R.color.tn_warn else R.color.tn_text_sub,
             ))
-            val emphasizedAction = when {
-                index == SOUND_ROW_INDEX && soundPlayed && !soundCompleted -> soundHeardAction
-                else -> row.actions.firstOrNull { it.visibility == View.VISIBLE }
-            }
+            val emphasizedAction = row.actions.firstOrNull { it.visibility == View.VISIBLE }
             row.actions.forEach { button ->
                 UiKit.styleButton(
                     button,
@@ -472,11 +379,13 @@ class FirstRunActivity : AppCompatActivity() {
                 rowState.visibility = View.GONE
                 action.visibility = View.VISIBLE
                 action.text = getString(R.string.first_run_button_allow)
+                action.isEnabled = true
             }
             PermissionRowState.NEEDS_SETTINGS -> {
                 rowState.visibility = View.GONE
                 action.visibility = View.VISIBLE
                 action.text = getString(R.string.first_run_button_open_settings)
+                action.isEnabled = true
             }
         }
     }
@@ -504,22 +413,6 @@ class FirstRunActivity : AppCompatActivity() {
         }
     }
 
-    private fun playSample() {
-        if (!ttsController.isReady || soundPlaying) return
-        val item = VoiceQueueItem(
-            id = SOUND_ITEM_ID,
-            text = getString(R.string.first_run_sound_sample),
-            priority = VoicePriority.NORMAL,
-            protected = false,
-            source = "ondemand",
-            turnIndex = null,
-            enqueuedAtMillis = System.currentTimeMillis(),
-        )
-        soundPlaying = ttsController.start(item)
-        if (!soundPlaying) refreshRows()
-        else soundListenAction.isEnabled = false
-    }
-
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private data class RowViews(
@@ -527,16 +420,8 @@ class FirstRunActivity : AppCompatActivity() {
         val badge: FrameLayout,
         val numberText: TextView,
         val checkIcon: ImageView,
-        val details: LinearLayout,
-        val controls: LinearLayout,
         val state: TextView,
         val action: Button,
         val actions: MutableList<Button>,
     )
-
-    companion object {
-        private const val SOUND_ROW_INDEX = 3
-        private const val KEY_SOUND_COMPLETED = "first_run_sound_completed"
-        private const val SOUND_ITEM_ID = "first-run-sound"
-    }
 }
