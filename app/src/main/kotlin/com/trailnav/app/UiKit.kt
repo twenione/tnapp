@@ -10,8 +10,11 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import androidx.core.widget.TextViewCompat
@@ -52,6 +55,25 @@ internal object UiKit {
             )
         }
     }
+
+    fun backHeader(activity: AppCompatActivity, titleRes: Int, onBack: () -> Unit): LinearLayout =
+        LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ImageButton(activity).apply {
+                setImageResource(R.drawable.ic_arrow_back)
+                imageTintList = ContextCompat.getColorStateList(activity, R.color.tn_text)
+                background = null
+                contentDescription = activity.getString(R.string.route_detail_close)
+                setOnClickListener { onBack() }
+            }, LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48)))
+            addView(TextView(activity).apply {
+                text = activity.getString(titleRes)
+                applyText(this, TextRole.SCREEN_TITLE)
+            }, LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(activity, 8)
+            })
+        }
 
     fun styleButton(button: Button, style: ButtonStyle, size: UiMetrics.ButtonSize) {
         val context = button.context

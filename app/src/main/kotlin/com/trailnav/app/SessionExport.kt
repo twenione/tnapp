@@ -32,6 +32,11 @@ internal data class ExportableSession(
     val selectionId: Long get() = directory.name.toLong()
 }
 
+internal data class SessionDeleteResult(
+    val deleted: Int,
+    val failed: Int,
+)
+
 internal object SessionExportFiles {
     const val MANIFEST_FILE = "manifest.json"
     const val EVENTS_FILE = "events.ndjson"
@@ -78,6 +83,35 @@ internal object SessionExportCatalog {
                 )
             }
             .sortedByDescending { it.startedAtMillis }
+    }
+
+    fun deleteSessions(
+        sessionsRoot: File,
+        chosen: List<ExportableSession>,
+        activeSessionId: String?,
+    ): SessionDeleteResult {
+        val canonicalRoot = runCatching { sessionsRoot.canonicalFile }.getOrNull()
+            ?: return SessionDeleteResult(deleted = 0, failed = chosen.size)
+        var deleted = 0
+        var failed = 0
+        chosen.forEach { session ->
+            val selectedDirectory = session.directory
+            val canonicalDirectory = runCatching { selectedDirectory.canonicalFile }.getOrNull()
+            val isSafeChild = selectedDirectory.name.toLongOrNull() != null &&
+                canonicalDirectory != null &&
+                canonicalDirectory.name.toLongOrNull() != null &&
+                canonicalDirectory.parentFile == canonicalRoot
+            when {
+                session.sessionId == activeSessionId -> failed++
+                canonicalDirectory == null -> failed++
+                !isSafeChild -> failed++
+                !canonicalDirectory.exists() -> deleted++
+                !canonicalDirectory.isDirectory -> failed++
+                canonicalDirectory.deleteRecursively() -> deleted++
+                else -> failed++
+            }
+        }
+        return SessionDeleteResult(deleted, failed)
     }
 
     internal fun includedFileSizeBytes(directory: File): Long =

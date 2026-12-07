@@ -43,6 +43,7 @@ internal class DeveloperActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(24), dp(24), dp(24))
         }
+        content.addView(UiKit.backHeader(this, R.string.developer_title) { finish() })
         content.addView(TextView(this).apply {
             text = "버전 " + BuildConfig.VERSION_NAME
             gravity = Gravity.CENTER_VERTICAL

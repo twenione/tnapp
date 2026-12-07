@@ -9,7 +9,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -38,24 +37,7 @@ class SettingsActivity : AppCompatActivity() {
             insets
         }
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        header.addView(ImageButton(this).apply {
-            setImageResource(R.drawable.ic_arrow_back)
-            imageTintList = ContextCompat.getColorStateList(this@SettingsActivity, R.color.tn_text)
-            background = null
-            contentDescription = getString(R.string.route_detail_close)
-            setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        header.addView(TextView(this).apply {
-            text = getString(R.string.main_home_settings)
-            UiKit.applyText(this, UiKit.TextRole.SCREEN_TITLE)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginStart = dp(8)
-        })
-        root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(UiKit.backHeader(this, R.string.main_home_settings) { finish() })
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -145,16 +127,19 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(shakeCard)
 
         val firstRunCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiKit.cardBackground(this@SettingsActivity, selected = false)
+        }
+        fun settingsNavigationRow(label: Int, action: () -> Unit): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(56)
-            setPadding(dp(16), 0, dp(16), 0)
-            background = UiKit.cardBackground(this@SettingsActivity, selected = false)
+            setPadding(dp(16), dp(4), dp(16), dp(4))
             isClickable = true
             isFocusable = true
-            setOnClickListener { startActivity(Intent(this@SettingsActivity, FirstRunActivity::class.java)) }
+            setOnClickListener { action() }
             addView(TextView(this@SettingsActivity).apply {
-                text = getString(R.string.settings_open_first_run)
+                text = getString(label)
                 UiKit.applyText(this, UiKit.TextRole.BODY)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(ImageView(this@SettingsActivity).apply {
@@ -162,6 +147,13 @@ class SettingsActivity : AppCompatActivity() {
                 imageTintList = ContextCompat.getColorStateList(this@SettingsActivity, R.color.tn_text_sub)
             }, LinearLayout.LayoutParams(dp(24), dp(24)))
         }
+        firstRunCard.addView(settingsNavigationRow(R.string.settings_open_first_run) {
+            startActivity(Intent(this@SettingsActivity, FirstRunActivity::class.java))
+        })
+        firstRunCard.addView(divider())
+        firstRunCard.addView(settingsNavigationRow(R.string.settings_open_records) {
+            startActivity(Intent(this@SettingsActivity, SessionExportActivity::class.java))
+        })
         content.addView(firstRunCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -172,34 +164,28 @@ class SettingsActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         links.addView(linkText(
-            R.string.settings_open_records,
-            R.color.tn_primary,
-            Typeface.BOLD,
-        ) { startActivity(Intent(this@SettingsActivity, SessionExportActivity::class.java)) },
-            LinearLayout.LayoutParams(0, dp(48), 1f),
-        )
-        links.addView(linkText(
             R.string.settings_reset_defaults,
             R.color.tn_text_sub,
             Typeface.NORMAL,
             ::showResetConfirmation,
-        ), LinearLayout.LayoutParams(0, dp(48), 1f).apply { gravity = Gravity.END })
+        ),
+            LinearLayout.LayoutParams(0, dp(48), 1f),
+        )
+        links.addView(TextView(this).apply {
+            text = getString(R.string.app_about_version, BuildConfig.VERSION_NAME)
+            UiKit.applyText(this, UiKit.TextRole.SMALL, R.color.tn_text_sub)
+            minHeight = dp(48)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (tapCounter.tap()) startActivity(Intent(this@SettingsActivity, DeveloperActivity::class.java))
+            }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         content.addView(links, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply { topMargin = dp(12) })
-
-        content.addView(TextView(this).apply {
-            text = getString(R.string.app_about_version, BuildConfig.VERSION_NAME)
-            UiKit.applyText(this, UiKit.TextRole.SMALL, R.color.tn_text_sub)
-            minHeight = dp(48)
-            gravity = Gravity.CENTER_VERTICAL
-            setOnClickListener {
-                if (tapCounter.tap()) startActivity(Intent(this@SettingsActivity, DeveloperActivity::class.java))
-            }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(8)
-        })
     }
 
     override fun onStop() {

@@ -18,6 +18,7 @@ class RouteDetailsFormatterTest {
                 waypointCount = 3,
                 originalFileName = "original.gpx",
                 closed = false,
+                gpxName = "Track title",
             ),
             TimeZone.getTimeZone("UTC"),
         )
@@ -31,6 +32,7 @@ class RouteDetailsFormatterTest {
                 RouteDetailRow(R.string.route_detail_label_waypoints, RouteDetailValue.Resource(R.string.route_detail_waypoints_count, listOf(3))),
                 RouteDetailRow(R.string.route_detail_label_imported_date, RouteDetailValue.Resource(R.string.route_detail_plain_value, listOf("1970-01-02"))),
                 RouteDetailRow(R.string.route_detail_label_original_name, RouteDetailValue.Literal("original.gpx")),
+                RouteDetailRow(R.string.route_detail_label_gpx_name, RouteDetailValue.Literal("Track title")),
             ),
             presentation.rows,
         )
@@ -39,6 +41,7 @@ class RouteDetailsFormatterTest {
         assertEquals("위치·고도", TestStrings.text("route_detail_elevation_full"))
         assertEquals("3개", TestStrings.text("route_detail_waypoints_count", 3))
         assertEquals("1970-01-02", TestStrings.text("route_detail_plain_value", "1970-01-02"))
+        assertEquals("GPX 안의 이름", TestStrings.text("route_detail_label_gpx_name"))
     }
 
     @Test
@@ -90,6 +93,13 @@ class RouteDetailsFormatterTest {
     }
 
     @Test
+    fun blankInternalGpxNameDoesNotAddADetailRow() {
+        val rows = RouteDetailsFormatter.present(route(gpxName = "   ")).rows
+
+        assertEquals(false, rows.any { it.labelResourceId == R.string.route_detail_label_gpx_name })
+    }
+
+    @Test
     fun warningsAppearOnlyForWideGapsOrShortRoutes() {
         assertEquals(emptyList(), RouteDetailsFormatter.present(route(lengthMeters = 100.0, wideGapCount = 0)).warnings)
 
@@ -123,6 +133,7 @@ class RouteDetailsFormatterTest {
         elevationReason: String? = "ok",
         originalFileName: String? = "route.gpx",
         closed: Boolean? = false,
+        gpxName: String? = null,
     ) = SavedRoute(
         uri = "content://route",
         displayName = "Route",
@@ -134,5 +145,6 @@ class RouteDetailsFormatterTest {
         wideGapCount = wideGapCount,
         originalFileName = originalFileName,
         closed = closed,
+        gpxName = gpxName,
     )
 }

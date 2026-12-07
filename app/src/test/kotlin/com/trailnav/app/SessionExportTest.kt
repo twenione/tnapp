@@ -7,6 +7,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SessionExportTest {
@@ -55,6 +56,73 @@ class SessionExportTest {
             val first = ExportableSession(File(root, "1700000060000"), "first", 1L, null, 0L, false)
             val second = ExportableSession(File(root, "1700000120000"), "second", 1L, null, 0L, false)
             assertTrue(first.selectionId != second.selectionId)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun deleteSessionsRemovesOnlyChosenWholeSessionFolders() {
+        val root = Files.createTempDirectory("trailnav-delete-selected").toFile()
+        val sessionsRoot = File(root, "sessions").apply { mkdirs() }
+        try {
+            val chosen = createSession(sessionsRoot, "1700000000000", serviceStartedEvent())
+            File(chosen.directory, "extra.bin").writeBytes(byteArrayOf(1, 2, 3))
+            val untouched = createSession(sessionsRoot, "1700000001000", serviceStartedEvent())
+
+            val result = SessionExportCatalog.deleteSessions(sessionsRoot, listOf(chosen), activeSessionId = null)
+
+            assertEquals(SessionDeleteResult(deleted = 1, failed = 0), result)
+            assertFalse(chosen.directory.exists())
+            assertTrue(untouched.directory.isDirectory)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun deleteSessionsProtectsActiveNonNumericAndNonChildDirectories() {
+        val root = Files.createTempDirectory("trailnav-delete-safety").toFile()
+        val sessionsRoot = File(root, "sessions").apply { mkdirs() }
+        try {
+            val active = createSession(sessionsRoot, "1700000000000", serviceStartedEvent())
+            val nonNumericDirectory = File(sessionsRoot, "not-numeric").apply { mkdirs() }
+            val nonNumeric = ExportableSession(nonNumericDirectory, "other-id", 1L, null, 0L, false)
+            val outsideDirectory = File(root, "outside/1700000002000").apply { mkdirs() }
+            val outside = ExportableSession(outsideDirectory, "outside-id", 1L, null, 0L, false)
+
+            val result = SessionExportCatalog.deleteSessions(
+                sessionsRoot,
+                listOf(active, nonNumeric, outside),
+                activeSessionId = active.sessionId,
+            )
+
+            assertEquals(SessionDeleteResult(deleted = 0, failed = 3), result)
+            assertTrue(active.directory.isDirectory)
+            assertTrue(nonNumericDirectory.isDirectory)
+            assertTrue(outsideDirectory.isDirectory)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun deleteSessionsCountsAnAlreadyMissingNumericFolderAsDeleted() {
+        val root = Files.createTempDirectory("trailnav-delete-missing").toFile()
+        val sessionsRoot = File(root, "sessions").apply { mkdirs() }
+        try {
+            val missing = ExportableSession(
+                directory = File(sessionsRoot, "1700000003000"),
+                sessionId = "missing-session",
+                startedAtMillis = 1L,
+                durationSeconds = null,
+                sizeBytes = 0L,
+                normalTermination = false,
+            )
+
+            val result = SessionExportCatalog.deleteSessions(sessionsRoot, listOf(missing), activeSessionId = null)
+
+            assertEquals(SessionDeleteResult(deleted = 1, failed = 0), result)
         } finally {
             root.deleteRecursively()
         }

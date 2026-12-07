@@ -12,6 +12,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 internal data class ImportedGpx(
     val route: RouteModel,
     val displayName: String,
+    val gpxName: String?,
     val closed: Boolean,
 )
 
@@ -23,26 +24,38 @@ internal object GpxImport {
         fallbackName: String,
     ): ImportedGpx {
         val route = RouteModel.fromGpx(content)
+        val usableFileName = fileName
+            ?.takeIf { it.isNotBlank() }
+            ?: fallbackFileName
+                ?.substringAfterLast('/')
+                ?.takeIf { it.endsWith(".gpx", ignoreCase = true) }
+        val gpxName = gpxInternalName(content)
         return ImportedGpx(
             route = route,
-            displayName = displayName(content, fileName?.takeIf { it.isNotBlank() } ?: fallbackFileName, fallbackName),
+            displayName = displayName(content, usableFileName, fallbackName),
+            gpxName = gpxName,
             closed = isClosedRoute(route),
         )
     }
 
     fun displayName(content: String, fileName: String?, fallbackName: String): String {
-        val document = runCatching { parseNameDocument(content) }.getOrNull()
-        val trackName = document?.let { firstNameInElements(it, "trk") }
-        val routeName = document?.let { firstNameInElements(it, "rte") }
-        val metadataName = document?.let { firstNameInElements(it, "metadata") }
         val fileBaseName = fileName
             ?.takeIf { it.isNotBlank() }
             ?.let(::removeLastExtension)
             ?.let(::normalizeCandidate)
-        return listOfNotNull(trackName, routeName, metadataName, fileBaseName)
+        val internalName = gpxInternalName(content)
+        return listOfNotNull(fileBaseName, internalName)
             .firstOrNull()
             ?.let { RouteNameRules.limitCodePoints(it, RouteNameRules.MAX_LENGTH) }
             ?: fallbackName
+    }
+
+    fun gpxInternalName(content: String): String? {
+        val document = runCatching { parseNameDocument(content) }.getOrNull()
+        val trackName = document?.let { firstNameInElements(it, "trk") }
+        val routeName = document?.let { firstNameInElements(it, "rte") }
+        val metadataName = document?.let { firstNameInElements(it, "metadata") }
+        return listOfNotNull(trackName, routeName, metadataName).firstOrNull()
     }
 
     private fun parseNameDocument(content: String): Document {

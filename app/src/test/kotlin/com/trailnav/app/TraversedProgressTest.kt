@@ -68,6 +68,26 @@ class TraversedProgressTest {
     }
 
     @Test
+    fun oneWayAxisFlipDuringOffRouteMirrorsPriorIntervalsBeforeReentry() {
+        val route = route(1_000.0)
+        val tracker = TraversedProgressTracker()
+
+        observe(tracker, route, 100.0)
+        observe(tracker, route, 200.0)
+        observe(tracker, route, 300.0)
+        observe(tracker, route, 320.0, offRoute = true)
+        observe(tracker, route, 340.0, offRoute = true, routeReversed = true)
+
+        assertEquals(listOf(TraversedInterval(700.0, 900.0)), tracker.snapshot())
+        assertEquals(200.0, tracker.snapshot().sumOf(TraversedInterval::lengthMeters))
+
+        observe(tracker, route, 800.0, routeReversed = true)
+
+        assertEquals(listOf(TraversedInterval(700.0, 900.0)), tracker.snapshot())
+        assertEquals(200.0, tracker.snapshot().sumOf(TraversedInterval::lengthMeters))
+    }
+
+    @Test
     fun stepsOverOneHundredMetersBreakTheInterval() {
         val route = route()
         val tracker = TraversedProgressTracker()
