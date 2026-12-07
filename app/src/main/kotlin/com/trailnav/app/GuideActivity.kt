@@ -980,10 +980,7 @@ internal class GuideActivity : AppCompatActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         dialog = AlertDialog.Builder(this).setView(scroll).create()
-        dialog.setOnShowListener {
-            UiKit.applyBottomSheet(dialog)
-        }
-        dialog.show()
+        UiKit.showBottomSheet(dialog)
         dialog.setCanceledOnTouchOutside(true)
     }
 

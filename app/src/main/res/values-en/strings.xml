@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TrailCue</string>
+    <string name="main_home_title">TrailCue</string>
+    <string name="notification_channel_name">TrailCue guidance</string>
+</resources>

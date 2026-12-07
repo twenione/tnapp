@@ -215,6 +215,12 @@ internal object UiKit {
         }
     }
 
+    fun showBottomSheet(dialog: AlertDialog) {
+        checkNotNull(dialog.window) { "Bottom sheet dialog window was unavailable before show" }
+        applyBottomSheet(dialog)
+        dialog.show()
+    }
+
     fun sheetHandle(context: Context): View = View(context).apply {
         background = roundedShape(
             color(context, R.color.tn_switch_off),

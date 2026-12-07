@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">트레일큐 / TrailCue</string>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="app_name">트레일큐</string>
     <string name="notification_channel_name">트레일큐 안내</string>
     <string name="main_location_permission_needed">위치 권한이 필요합니다</string>
     <string name="imported_route_fallback_name">GPX 경로</string>
