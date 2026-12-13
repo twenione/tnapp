@@ -193,6 +193,7 @@ class MainActivity : AppCompatActivity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(UiMetrics.SCREEN_HEADER_HEIGHT_DP.toFloat())
         }
         header.addView(TextView(this).apply {
             text = getString(R.string.main_home_title)
@@ -274,7 +275,7 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply {
-            topMargin = dp(8f)
+            topMargin = dp(UiMetrics.SCREEN_HEADER_CONTENT_GAP_DP.toFloat())
             bottomMargin = dp(8f)
         })
         root.addView(listContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -284,7 +285,7 @@ class MainActivity : AppCompatActivity() {
         })
         setContentView(root)
         val horizontalPadding = dp(UiMetrics.SCREEN_SIDE_MARGIN_DP.toFloat())
-        val bottomPadding = dp(24f)
+        val bottomPadding = dp(UiMetrics.SCREEN_BOTTOM_PADDING_DP.toFloat())
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val safeInsets = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),

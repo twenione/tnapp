@@ -48,8 +48,7 @@
     <string name="first_run_start">시작하기</string>
     <string name="first_run_privacy_note">위치와 안내 기록은 이 폰에만 저장돼요. 기록은 직접 ‘기록 보내기’를 할 때만 밖으로 나가요.</string>
     <string name="guide_sound_check_title">방금 소리가 들렸나요?</string>
-    <string name="guide_sound_check_body">‘음성 안내 확인입니다’ 가 들리지 않았다면 미디어 음량을 올려 주세요</string>
-    <string name="guide_sound_check_sample">음성 안내 확인입니다</string>
+    <string name="guide_sound_check_body">‘안내를 준비 중입니다.’ 가 들리지 않았다면 미디어 음량을 올려 주세요</string>
     <string name="guide_sound_check_confirm">확인</string>
     <string name="guide_sound_check_hide">다시 보지 않기</string>
     <string name="first_run_settings_unavailable">설정 화면을 열 수 없어요</string>
@@ -117,7 +116,7 @@
     <string name="route_preparation_preparing">안내를 준비중</string>
     <string name="route_preparation_start_found">시작점 잡힘</string>
     <string name="route_preparation_direction_confirmed">경로 방향 잡힘 (안내를 시작합니다)</string>
-    <string name="service_voice_preparing">안내를 준비중입니다.</string>
+    <string name="service_voice_preparing">안내를 준비 중입니다.</string>
     <string name="service_voice_starting">안내를 시작합니다</string>
     <string name="notification_location_preparing">측위 준비 중</string>
     <string name="notification_off_route">경로에서 %1$sm 이탈</string>

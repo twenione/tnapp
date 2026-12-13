@@ -46,6 +46,9 @@ object GuidancePhrases {
     fun approach(distanceMeters: Double, bearingDegrees: Double?): String =
         if (bearingDegrees == null) "경로까지 ${formatDistance(distanceMeters)}"
         else "경로까지 ${formatDistance(distanceMeters)}, ${cardinal(bearingDegrees)}쪽입니다"
+
+    fun preRouteOnDemandResponse(distanceMeters: Double, bearingDegrees: Double?): String =
+        approach(distanceMeters, bearingDegrees)
     fun waitingStart(distanceMeters: Double): String =
         "경로에서 ${formatDistance(distanceMeters)} 떨어져 있습니다. 가까워지면 안내를 시작합니다"
     fun arrived(): String = "목적지에 도착했습니다"
@@ -69,7 +72,7 @@ object GuidancePhrases {
         val spokenName = name.replace("#", "").replace(Regex("\\s+"), " ").trim().ifBlank { "지점" }
         val roundedDistanceMeters = (floor(distanceMeters.coerceAtLeast(0.0) / 10.0 + 0.5).toInt() * 10)
             .coerceAtLeast(10)
-        return "약 ${roundedDistanceMeters}미터 앞 ${spokenName}입니다"
+        return "약 ${roundedDistanceMeters}미터 앞, ${spokenName}입니다"
     }
     fun sunset(minutesRemaining: Int?, afterSunset: Boolean): String =
         if (afterSunset) "일몰 시각이 지났습니다"

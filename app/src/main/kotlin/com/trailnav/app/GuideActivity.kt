@@ -197,7 +197,8 @@ internal class GuideActivity : AppCompatActivity() {
         ribbonLegend = TextView(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
-            maxLines = 1
+            setHorizontallyScrolling(false)
+            minimumHeight = dp(GuideCardLayout.RIBBON_LEGEND_MIN_HEIGHT_DP)
         }
         lastSpokenPanel = createLastSpokenPanel()
         standardControls = createStandardControls()
@@ -217,7 +218,7 @@ internal class GuideActivity : AppCompatActivity() {
                 addView(statusCard, marginParams(bottom = GuideCardLayout.CARD_GAP_DP))
                 addView(progressSection, marginParams(bottom = GuideCardLayout.CARD_GAP_DP))
                 addView(routeRibbon, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(GuideCardLayout.RIBBON_HEIGHT_DP)))
-                addView(ribbonLegend, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(GuideCardLayout.RIBBON_LEGEND_HEIGHT_DP)).apply {
+                addView(ribbonLegend, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = dp(GuideCardLayout.CARD_GAP_DP)
                 })
                 addView(lastSpokenPanel, LinearLayout.LayoutParams(
@@ -229,7 +230,7 @@ internal class GuideActivity : AppCompatActivity() {
         root.addView(contentScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val footerControls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(standardControls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(GuideCardLayout.CONTROL_ROW_HEIGHT_DP)))
+            addView(standardControls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             arrivalEndButton.minimumHeight = dp(GuideCardLayout.END_BUTTON_HEIGHT_DP)
             addView(arrivalEndButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(GuideCardLayout.CONTROL_ROW_GAP_DP)
@@ -242,7 +243,7 @@ internal class GuideActivity : AppCompatActivity() {
             val safeInsets = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            view.setPadding(dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), safeInsets.top + dp(8), dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), safeInsets.bottom + dp(12))
+            view.setPadding(dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), safeInsets.top + dp(8), dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), safeInsets.bottom + dp(UiMetrics.SCREEN_BOTTOM_PADDING_DP))
             insets
         }
         ViewCompat.requestApplyInsets(root)
@@ -729,7 +730,7 @@ internal class GuideActivity : AppCompatActivity() {
             minimumHeight = dp(GuideCardLayout.PROGRESS_CARD_HEIGHT_DP)
             background = UiKit.cardBackground(this@GuideActivity, selected = false)
             addView(heading)
-            addView(routeProgressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply {
+            addView(routeProgressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(4)
             })
         }
@@ -790,9 +791,11 @@ internal class GuideActivity : AppCompatActivity() {
 
     private fun createStandardControls(): LinearLayout {
         val onDemandButton = Button(this).apply {
-            text = getString(R.string.guide_on_demand_short)
+            text = controlButtonLabel(getString(R.string.guide_on_demand_short))
             UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.REGULAR)
             maxLines = 2
+            setHorizontallyScrolling(false)
+            gravity = Gravity.CENTER
             setPadding(dp(4), dp(4), dp(4), dp(4))
             compoundDrawablePadding = dp(6)
             setStartIcon(R.drawable.ic_volume_up, R.color.tn_primary)
@@ -801,6 +804,8 @@ internal class GuideActivity : AppCompatActivity() {
         toneButton = Button(this).apply {
             UiKit.styleButton(this, UiKit.ButtonStyle.NEUTRAL_OUTLINE, UiMetrics.ButtonSize.REGULAR)
             maxLines = 2
+            setHorizontallyScrolling(false)
+            gravity = Gravity.CENTER
             setPadding(dp(4), dp(4), dp(4), dp(4))
             compoundDrawablePadding = dp(6)
             setOnClickListener { showToneSheet() }
@@ -808,6 +813,7 @@ internal class GuideActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(GuideCardLayout.CONTROL_ROW_MIN_HEIGHT_DP)
             addView(onDemandButton, buttonParams(end = GuideCardLayout.CONTROL_ROW_GAP_DP))
             addView(toneButton, buttonParams(start = GuideCardLayout.CONTROL_ROW_GAP_DP))
         }
@@ -834,8 +840,10 @@ internal class GuideActivity : AppCompatActivity() {
             drawable.setBounds(0, 0, dp(sizeDp), dp(sizeDp))
         }
 
+    private fun controlButtonLabel(text: String): String = text.replaceFirst(" ", "\n")
+
     private fun Button.setStartIcon(drawableRes: Int, tintRes: Int) {
-        setCompoundDrawablesRelative(iconDrawable(drawableRes, tintRes, 20), null, null, null)
+        setCompoundDrawablesRelative(iconDrawable(drawableRes, tintRes, 24), null, null, null)
     }
 
     private fun twoLineLabel(title: String, hint: String, titleSp: Float, hintSp: Float, baseSp: Float, hintColor: Int): SpannableString {
@@ -906,7 +914,7 @@ internal class GuideActivity : AppCompatActivity() {
     private fun updateToneButton() {
         if (!::toneButton.isInitialized) return
         val interval = NavigationPreferences.voice(this).intervalSeconds
-        toneButton.text = resolveGuideText(GuideStatusText.toneSelection(interval).buttonLabel)
+        toneButton.text = controlButtonLabel(resolveGuideText(GuideStatusText.toneSelection(interval).buttonLabel))
         toneButton.setStartIcon(
             if (interval > 0L) R.drawable.ic_notifications else R.drawable.ic_notifications_off,
             R.color.tn_text,

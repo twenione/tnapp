@@ -33,6 +33,19 @@ internal class RouteProgressBarView @JvmOverloads constructor(
         minimumHeight = dp(58f).roundToInt()
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        labelPaint.textSize = sp(13f)
+        val metrics = labelPaint.fontMetrics
+        val barBottom = paddingTop.toFloat() + dp(16f)
+        val labelTop = barBottom + dp(20f + GuideCardLayout.PROGRESS_LABEL_GAP_DP)
+        val contentBottom = labelTop - metrics.ascent + metrics.descent + dp(4f) + paddingBottom
+        val desiredHeight = maxOf(minimumHeight, contentBottom.roundToInt())
+        setMeasuredDimension(
+            resolveSize(suggestedMinimumWidth, widthMeasureSpec),
+            resolveSize(desiredHeight, heightMeasureSpec),
+        )
+    }
+
     fun updateProgress(value: RouteProgressState?) {
         progress = value
         displayedProgressMeters = value?.progressMeters
@@ -162,7 +175,7 @@ internal class RouteProgressBarView @JvmOverloads constructor(
         )
         val tickTop = barBottom + dp(2f)
         val tickBottom = barBottom + dp(20f)
-        val labelY = barBottom + dp(38f)
+        val labelY = barBottom + dp(20f + GuideCardLayout.PROGRESS_LABEL_GAP_DP) - labelPaint.fontMetrics.ascent
         placed.forEach { mark ->
             val x = left + mark.x
             canvas.drawLine(x, tickTop, x, tickBottom, markerPaint)

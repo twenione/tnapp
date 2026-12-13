@@ -33,7 +33,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(dp(20), systemBars.top + dp(16), dp(20), systemBars.bottom + dp(24))
+            view.setPadding(dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), systemBars.top, dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), systemBars.bottom + dp(UiMetrics.SCREEN_BOTTOM_PADDING_DP))
             insets
         }
 
@@ -199,7 +199,7 @@ class SettingsActivity : AppCompatActivity() {
             UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_text_sub)
             setTypeface(typeface, Typeface.BOLD)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(if (first) 12 else 20)
+            topMargin = dp(if (first) UiMetrics.SCREEN_HEADER_CONTENT_GAP_DP else 20)
         })
         content.addView(TextView(this).apply {
             text = getString(note)

@@ -10,11 +10,12 @@ class GuideCardLayoutTest {
         assertEquals(256, GuideCardLayout.STATUS_CARD_HEIGHT_DP)
         assertEquals(108, GuideCardLayout.PROGRESS_CARD_HEIGHT_DP)
         assertEquals(92, GuideCardLayout.RIBBON_HEIGHT_DP)
-        assertEquals(24, GuideCardLayout.RIBBON_LEGEND_HEIGHT_DP)
+        assertEquals(24, GuideCardLayout.RIBBON_LEGEND_MIN_HEIGHT_DP)
         assertEquals(108, GuideCardLayout.LAST_SPOKEN_HEIGHT_DP)
-        assertEquals(56, GuideCardLayout.CONTROL_ROW_HEIGHT_DP)
+        assertEquals(56, GuideCardLayout.CONTROL_ROW_MIN_HEIGHT_DP)
         assertEquals(64, GuideCardLayout.END_BUTTON_HEIGHT_DP)
         assertEquals(10, GuideCardLayout.CONTROL_ROW_GAP_DP)
+        assertEquals(6, GuideCardLayout.PROGRESS_LABEL_GAP_DP)
         assertEquals(12, GuideCardLayout.CARD_GAP_DP)
     }
 
@@ -93,6 +94,22 @@ class GuideCardLayoutTest {
     }
 
     @Test
+    fun arrivalPreservesRecordedDisconnectedTraversedIntervals() {
+        val recorded = listOf(TraversedInterval(100.0, 200.0), TraversedInterval(400.0, 900.0))
+        val current = progress(900.0, recorded)
+
+        val display = GuideCardLayout.progressDisplay(
+            current = current,
+            lastOnRoute = current,
+            offRoute = false,
+            waitingForEntry = false,
+            confirmingDirection = false,
+            arrived = true,
+        )
+
+        assertEquals(recorded, display.traversed)
+    }
+    @Test
     fun arrivalShowsOneHundredPercentWithoutInventingTraversedDistance() {
         val current = progress(900.0, listOf(TraversedInterval(100.0, 200.0), TraversedInterval(400.0, 900.0)))
 
@@ -108,7 +125,7 @@ class GuideCardLayoutTest {
         assertEquals(1_000.0, display.markerMeters)
         assertEquals(100, display.percent)
         assertEquals(600.0, display.walkedMeters)
-        assertEquals(listOf(TraversedInterval(100.0, 1_000.0)), display.traversed)
+        assertEquals(listOf(TraversedInterval(100.0, 200.0), TraversedInterval(400.0, 900.0)), display.traversed)
     }
 
     @Test

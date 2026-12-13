@@ -23,6 +23,7 @@ import kotlin.math.roundToInt
 internal object UiKit {
     enum class TextRole(val sizeSp: Int, val weight: Int) {
         SCREEN_TITLE(UiMetrics.TEXT_SCREEN_TITLE_SP, 800),
+        SCREEN_TITLE_WITH_BACK(UiMetrics.TEXT_SCREEN_TITLE_WITH_BACK_SP, 800),
         SHEET_TITLE(UiMetrics.TEXT_SHEET_TITLE_SP, Typeface.BOLD),
         KEY_NUMBER(UiMetrics.TEXT_KEY_NUMBER_SP, 800),
         REMAINING(UiMetrics.TEXT_REMAINING_SP, Typeface.BOLD),
@@ -60,6 +61,7 @@ internal object UiKit {
         LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(activity, UiMetrics.SCREEN_HEADER_HEIGHT_DP)
             addView(ImageButton(activity).apply {
                 setImageResource(R.drawable.ic_arrow_back)
                 imageTintList = ContextCompat.getColorStateList(activity, R.color.tn_text)
@@ -69,7 +71,7 @@ internal object UiKit {
             }, LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48)))
             addView(TextView(activity).apply {
                 text = activity.getString(titleRes)
-                applyText(this, TextRole.SCREEN_TITLE)
+                applyText(this, TextRole.SCREEN_TITLE_WITH_BACK)
             }, LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp(activity, 8)
             })

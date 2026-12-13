@@ -6,11 +6,12 @@ internal object GuideCardLayout {
     const val STATUS_CARD_HEIGHT_DP = 256
     const val PROGRESS_CARD_HEIGHT_DP = 108
     const val RIBBON_HEIGHT_DP = 92
-    const val RIBBON_LEGEND_HEIGHT_DP = 24
+    const val RIBBON_LEGEND_MIN_HEIGHT_DP = 24
     const val LAST_SPOKEN_HEIGHT_DP = 108
-    const val CONTROL_ROW_HEIGHT_DP = 56
+    const val CONTROL_ROW_MIN_HEIGHT_DP = 56
     const val END_BUTTON_HEIGHT_DP = 64
     const val CONTROL_ROW_GAP_DP = 10
+    const val PROGRESS_LABEL_GAP_DP = 6
     const val CARD_GAP_DP = 12
     const val LAST_SPOKEN_MAX_LINES = 3
 
@@ -63,11 +64,8 @@ internal object GuideCardLayout {
             else -> ((displayed ?: 0.0) / source.totalMeters * 100.0).roundToInt().coerceIn(0, 100)
         }
         val noOffRoutePosition = offRoute && displayed == null
-        val fillIntervals = if (arrived && source != null && source.totalMeters.isFinite() && source.totalMeters > 0.0) {
-            listOf(TraversedInterval(source.startMeters, source.totalMeters))
-        } else {
-            (if (offRoute) lastOnRoute else source)?.traversed.orEmpty()
-        }
+        val fillSource = if (arrived) lastOnRoute ?: current else if (offRoute) lastOnRoute else source
+        val fillIntervals = fillSource?.traversed.orEmpty()
         return ProgressDisplay(
             progress = source,
             traversed = fillIntervals,

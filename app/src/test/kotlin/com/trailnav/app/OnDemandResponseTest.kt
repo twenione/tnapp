@@ -1,5 +1,6 @@
 package com.trailnav.app
 
+import java.io.File
 import com.trailnav.core.NextTurn
 import com.trailnav.core.ProgressDirection
 import com.trailnav.core.RouteStatus
@@ -14,6 +15,23 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class OnDemandResponseTest {
+    @Test
+    fun preRouteOnDemandResponseUsesOnlyDistanceAndOptionalDirection() {
+        assertEquals("경로까지 65미터, 북동쪽입니다", GuidancePhrases.preRouteOnDemandResponse(65.0, 45.0))
+        assertEquals("경로까지 65미터", GuidancePhrases.preRouteOnDemandResponse(65.0, null))
+    }
+
+    @Test
+    fun serviceUsesThePreRouteResponseAndRecordsItsReason() {
+        val service = File("src/main/kotlin/com/trailnav/app/TrailForegroundService.kt").readText()
+        val preRoute = service.substringAfter(
+            "val preRouteMatch = snapshot.lastMatch",
+        ).substringBefore("val status = session.routeStatus()")
+        assertTrue(preRoute.contains("GuidancePhrases.preRouteOnDemandResponse"))
+        assertTrue(preRoute.contains("reason\" to \"pre-route"))
+        assertFalse(preRoute.contains("noLocationStatus"))
+    }
+
     @Test
     fun etaRoundingUsesTheSpecifiedBoundaries() {
         val cases = listOf(

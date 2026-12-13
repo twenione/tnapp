@@ -51,7 +51,7 @@ class GpsSignalMonitor(
     }
 
     fun onProviderError(): GpsSignalEvent? {
-        if (!active || providerErrorIssued || noFixEventIssued) return null
+        if (!active || !receivedLocation || providerErrorIssued || noFixEventIssued) return null
         providerErrorIssued = true
         // A provider failure is the stronger and immediate form of the
         // no-fix warning. Mark the no-fix slot so the delayed watchdog does

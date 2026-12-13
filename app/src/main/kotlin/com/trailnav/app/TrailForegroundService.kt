@@ -1098,15 +1098,23 @@ class TrailForegroundService : Service() {
         val session = guideSession
         val location = lastLocation
         val sourceSeq = lastLocationSeq
-        if (session == null || location == null || sourceSeq == null ||
-            (session.snapshot().startupEnabled && !session.snapshot().startupResolved)
-        ) {
+        if (session == null || location == null || sourceSeq == null) {
             val text = GuidancePhrases.noLocationStatus()
             enqueueOnDemandVoice(text)
             logger?.appendSystem("ondemand.response", mapOf("output_text" to text, "reason" to "no-location"))
             return
         }
         val snapshot = session.snapshot()
+        val preRouteMatch = snapshot.lastMatch
+        if (!snapshot.hasEnteredRoute && preRouteMatch != null) {
+            val text = GuidancePhrases.preRouteOnDemandResponse(
+                distanceMeters = preRouteMatch.distanceMeters,
+                bearingDegrees = lastApproachBearingDegrees,
+            )
+            enqueueOnDemandVoice(text)
+            logger?.appendSystem("ondemand.response", mapOf("output_text" to text, "reason" to "pre-route"))
+            return
+        }
         val status = session.routeStatus()
         if (status == null) {
             val text = GuidancePhrases.noLocationStatus()
