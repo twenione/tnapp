@@ -88,11 +88,18 @@ class TrailForegroundService : Service() {
     private var imuSensorManager: SensorManager? = null
     private var imuListener: SensorEventListener? = null
     private var tonePlayer: TonePlayer? = null
-    private var ending = false
-    private var endStartId: Int? = null
+    private var endStartedAtMillis: Long? = null
+    private var pendingEndStopVia: String? = null
+    private val endGate = GuidanceEndGate(
+        object : ServiceStopper {
+            override fun stopSelf() {
+                stopUserEndService()
+            }
+        },
+    )
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private val endTimeout = Runnable { finishUserEnd() }
+    private val endTimeout = Runnable { onUserEndTimeout() }
 
     private val noLocationWarning = Runnable {
         if (sessionStarted) {
@@ -109,6 +116,7 @@ class TrailForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action != ACTION_END_GUIDANCE) endGate.onOtherCommand(startId)
         when (intent?.action) {
             ACTION_QUERY_SERVICE_STATE -> {
                 if (!sessionStarted) NavigationPreferences.setState(this, NavigationPreferences.STATE_IDLE)
@@ -134,13 +142,28 @@ class TrailForegroundService : Service() {
                 return START_STICKY
             }
             ACTION_END_GUIDANCE -> {
-                if (sessionStarted) {
-                    beginUserEnd(startId)
+                val repeat = endGate.ending
+                logger?.appendSystem(
+                    "service.end-requested",
+                    mapOf(
+                        "repeat" to repeat.toString(),
+                        "commands_since_end" to endGate.commandsSinceEnd().toString(),
+                    ),
+                )
+                if (!sessionStarted) {
+                    stopSelfResult(startId)
+                    return START_NOT_STICKY
+                }
+                if (!repeat) endStartedAtMillis = SystemClock.elapsedRealtime()
+                pendingEndStopVia = if (repeat) "repeat-request" else null
+                when (endGate.onEndRequested(startId)) {
+                    GuidanceEndGate.Request.BEGIN -> beginUserEnd()
+                    GuidanceEndGate.Request.STOP_NOW -> Unit
                 }
                 return START_NOT_STICKY
             }
             ACTION_NOTIFICATION_MARK -> {
-                if (sessionStarted && !ending && imuCollectEnabled) {
+                if (sessionStarted && !endGate.ending && imuCollectEnabled) {
                     val timestamp = SystemClock.elapsedRealtime()
                     if (imuRecorder?.mark(timestamp) == true) {
                         logger?.appendSystem("imu.mark", mapOf("t_ms" to timestamp.toString()))
@@ -149,7 +172,7 @@ class TrailForegroundService : Service() {
                 return START_STICKY
             }
             ACTION_ON_DEMAND_NOW -> {
-                if (sessionStarted && !ending) handleOnDemand(OnDemandSource.BUTTON)
+                if (sessionStarted && !endGate.ending) handleOnDemand(OnDemandSource.BUTTON)
                 return START_STICKY
             }
             ACTION_RETURN_GUIDANCE -> {
@@ -157,7 +180,7 @@ class TrailForegroundService : Service() {
                     stopSelfResult(startId)
                     return START_NOT_STICKY
                 }
-                if (!ending) handleReturnRequest()
+                if (!endGate.ending) handleReturnRequest()
                 return START_STICKY
             }
         }
@@ -260,8 +283,9 @@ class TrailForegroundService : Service() {
         lastSpokenText = null
         previousOffRoute = false
         endReason = "service-destroy"
-        ending = false
-        endStartId = null
+        endGate.reset()
+        endStartedAtMillis = null
+        pendingEndStopVia = null
         activeSessionId = sessionId
         lastLocation = null
         lastLocationSeq = null
@@ -338,11 +362,8 @@ class TrailForegroundService : Service() {
         mainHandler.postDelayed(noLocationWarning, LOCATION_FIX_TIMEOUT_MILLIS)
     }
 
-    private fun beginUserEnd(startId: Int) {
-        if (ending) return
-        ending = true
+    private fun beginUserEnd() {
         endReason = "user-end"
-        endStartId = startId
         mainHandler.removeCallbacks(noLocationWarning)
         source?.stop()
         source = null
@@ -350,21 +371,41 @@ class TrailForegroundService : Service() {
         uninstallOnDemandTriggers()
         tonePlayer?.close()
         onRouteVoiceScheduler?.reset()
-        val enqueued = enqueueVoice(GuidancePhrases.ended(), source = "system", onFinished = ::finishUserEnd)
+        val enqueued = enqueueVoice(GuidancePhrases.ended(), source = "system", onFinished = ::onUserEndVoiceFinished)
         if (enqueued) {
             mainHandler.removeCallbacks(endTimeout)
             mainHandler.postDelayed(endTimeout, END_TTS_TIMEOUT_MILLIS)
         } else {
-            finishUserEnd()
+            onUserEndVoiceFinished()
         }
     }
 
-    private fun finishUserEnd() {
-        if (!ending) return
+    private fun onUserEndVoiceFinished() {
         mainHandler.removeCallbacks(endTimeout)
-        val startId = endStartId ?: return
-        endStartId = null
-        stopSelfResult(startId)
+        pendingEndStopVia = "voice-finished"
+        endGate.onVoiceFinished()
+        pendingEndStopVia = null
+    }
+
+    private fun onUserEndTimeout() {
+        pendingEndStopVia = "timeout"
+        endGate.onTimeout()
+        pendingEndStopVia = null
+    }
+
+    private fun stopUserEndService() {
+        val now = SystemClock.elapsedRealtime()
+        val startedAt = endStartedAtMillis ?: now
+        logger?.appendSystem(
+            "service.stop-requested",
+            mapOf(
+                "via" to (pendingEndStopVia ?: "voice-finished"),
+                "end_elapsed_ms" to (now - startedAt).coerceAtLeast(0L).toString(),
+            ),
+        )
+        endStartedAtMillis = null
+        pendingEndStopVia = null
+        stopSelf()
     }
 
     private fun formatDistance(value: Double?): String = value?.let { "%.2f".format(it) } ?: ""
@@ -392,7 +433,7 @@ class TrailForegroundService : Service() {
     }
 
     private fun onLocation(location: TrailLocation) {
-        if (ending) return
+        if (endGate.ending) return
         val gpsEvent = gpsSignalMonitor?.onLocation(location)
         // A first callback, even with poor accuracy, means the no-fix timer
         // must stop. The monitor also emits the weak-signal warning for the
@@ -420,7 +461,7 @@ class TrailForegroundService : Service() {
         recovery: Boolean = false,
         onDemand: Boolean = false,
     ): Boolean {
-        if (text.isBlank() || ending && source != "system") return false
+        if (text.isBlank() || endGate.ending && source != "system") return false
         if (Looper.myLooper() != Looper.getMainLooper()) {
             mainHandler.post {
                 enqueueVoice(
@@ -630,7 +671,7 @@ class TrailForegroundService : Service() {
             guideSession?.startEstimate()?.remainingSeconds
         } else null
         val spoken = guidance.toSpeech(decision.result.nextState, startEtaSeconds)
-        val speakAllowed = !ending
+        val speakAllowed = !endGate.ending
         val gpsAccuracyRejected = decision.result.reason.rule == "input.accuracy-filter"
         val periodic = onRouteVoiceScheduler?.onFrame(
             // Provider timestamps can be stale or repeat across batched fixes.
@@ -671,7 +712,7 @@ class TrailForegroundService : Service() {
                 protected = true,
             )
         }
-        if (!ending && periodic && onRouteVoiceMode == NavigationPreferences.PeriodicVoiceMode.TONE) {
+        if (!endGate.ending && periodic && onRouteVoiceMode == NavigationPreferences.PeriodicVoiceMode.TONE) {
             logger?.appendSystem("voice.on-route-tone", mapOf("mode" to "TONE"))
             tonePlayer?.play(ToneSynth.periodicSignal())
         }
@@ -796,7 +837,7 @@ class TrailForegroundService : Service() {
     }
 
     private fun announceGpsSignal(event: GpsSignalEvent) {
-        if (ending) return
+        if (endGate.ending) return
         if (event is GpsSignalEvent.WeakSignal) {
             logger?.appendSystem(
                 "location.accuracy-warning",
@@ -1043,7 +1084,7 @@ class TrailForegroundService : Service() {
     }
 
     private fun handleOnDemand(source: OnDemandSource) {
-        if (ending) return
+        if (endGate.ending) return
         val timestamp = SystemClock.elapsedRealtime()
         val decision = routeOnDemandRequest(source, timestamp, stopGate, onDemandRouter)
         decision.stopGateReason?.let { reason ->
