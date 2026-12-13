@@ -228,6 +228,11 @@ class GuidancePhrasesTest {
     }
 
     @Test
+    fun waypointPhrasePlacesCommaAfterAheadForSpeechPause() {
+        assertEquals("약 180미터 앞, 정암사입니다", GuidancePhrases.waypoint("정암사", 180.0))
+    }
+
+    @Test
     fun waypointPhrasesRemoveHashAndNormalizeSpacingForRealNaverNames() {
         val names = listOf(
             "출발지" to "출발지",
@@ -248,15 +253,15 @@ class GuidancePhrasesTest {
         names.forEach { (name, spokenName) ->
             distances.forEach { (distanceMeters, roundedMeters) ->
                 assertEquals(
-                    "약 ${roundedMeters}미터 앞 ${spokenName}입니다",
+                    "약 ${roundedMeters}미터 앞, ${spokenName}입니다",
                     GuidancePhrases.waypoint(name, distanceMeters),
                     "name=$name distance=$distanceMeters",
                 )
             }
         }
-        assertEquals("약 180미터 앞 경유지 3입니다", GuidancePhrases.waypoint(" 경유지   #3 ", 184.0))
+        assertEquals("약 180미터 앞, 경유지 3입니다", GuidancePhrases.waypoint(" 경유지   #3 ", 184.0))
         assertEquals(
-            "약 100미터 앞 망경대입니다",
+            "약 100미터 앞, 망경대입니다",
             Guidance.Waypoint(index = 1, name = "망경대", distanceMeters = 100.0).toSpeech(),
         )
     }

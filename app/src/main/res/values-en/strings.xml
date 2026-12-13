@@ -3,4 +3,6 @@
     <string name="app_name">TrailCue</string>
     <string name="main_home_title">TrailCue</string>
     <string name="notification_channel_name">TrailCue guidance</string>
+    <string name="guide_sound_check_body">If you did not hear “Preparing guidance.”, raise the media volume.</string>
+    <string name="service_voice_preparing">Preparing guidance.</string>
 </resources>

@@ -8,6 +8,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -52,16 +53,19 @@ internal object SoundCheckSheet {
             text = activity.getString(R.string.guide_sound_check_body)
             UiKit.applyText(this, UiKit.TextRole.DESCRIPTION, R.color.tn_text_sub)
             gravity = Gravity.CENTER
-            maxLines = 2
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(activity, 8)
         })
 
-        val dialog = AlertDialog.Builder(activity).setView(content).create()
+        val dialog = AlertDialog.Builder(activity).setView(
+            ScrollView(activity).apply {
+                isFillViewport = false
+                addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            },
+        ).create()
         checkNotNull(dialog.window) { "Sound check dialog window was unavailable before show" }
         UiKit.applyBottomSheet(dialog)
 
-        var ttsController: TtsController? = null
         val confirm = Button(activity).apply {
             text = activity.getString(R.string.guide_sound_check_confirm)
             UiKit.styleButton(this, UiKit.ButtonStyle.PRIMARY, UiMetrics.ButtonSize.LARGE)
@@ -95,30 +99,7 @@ internal object SoundCheckSheet {
         ))
 
         dialog.setCanceledOnTouchOutside(true)
-        dialog.setOnDismissListener { ttsController?.close() }
         dialog.show()
-        ttsController = TtsController(
-            context = activity,
-            onStatus = {},
-            onReady = {
-                if (dialog.isShowing) {
-                    ttsController?.start(
-                        VoiceQueueItem(
-                            id = SOUND_CHECK_ITEM_ID,
-                            text = activity.getString(R.string.guide_sound_check_sample),
-                            priority = VoicePriority.NORMAL,
-                            protected = false,
-                            source = "ondemand",
-                            turnIndex = null,
-                            enqueuedAtMillis = System.currentTimeMillis(),
-                        ),
-                    )
-                }
-            },
-            onInitFailure = {},
-            onStarted = {},
-            onFinished = { _, _ -> },
-        )
         return dialog
     }
 

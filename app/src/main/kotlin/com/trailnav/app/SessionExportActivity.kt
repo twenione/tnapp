@@ -31,7 +31,7 @@ class SessionExportActivity : AppCompatActivity() {
         SessionExportCatalog.cleanupExports(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), dp(16), dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), dp(16))
+            setPadding(dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), 0, dp(UiMetrics.SCREEN_SIDE_MARGIN_DP), dp(UiMetrics.SCREEN_BOTTOM_PADDING_DP))
         }
         val title = UiKit.backHeader(this, R.string.settings_open_records) { finish() }
         status = TextView(this).apply {
@@ -71,7 +71,8 @@ class SessionExportActivity : AppCompatActivity() {
                 marginStart = dp(10)
             })
         }
-        root.addView(title)
+
+        root.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(UiMetrics.SCREEN_HEADER_CONTENT_GAP_DP) })
         root.addView(status)
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(actions)
@@ -82,9 +83,9 @@ class SessionExportActivity : AppCompatActivity() {
             )
             view.setPadding(
                 dp(UiMetrics.SCREEN_SIDE_MARGIN_DP),
-                dp(16) + safeInsets.top,
+                safeInsets.top,
                 dp(UiMetrics.SCREEN_SIDE_MARGIN_DP),
-                dp(16) + safeInsets.bottom,
+                dp(UiMetrics.SCREEN_BOTTOM_PADDING_DP) + safeInsets.bottom,
             )
             insets
         }

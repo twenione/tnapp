@@ -4,6 +4,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SoundCheckSheetTest {
     @Test
@@ -31,8 +32,7 @@ class SoundCheckSheetTest {
         assertEquals("더 안정적으로 쓰려면 (선택)", TestStrings.text("first_run_section_optional"))
         assertEquals("위치를 허용하면 시작할 수 있어요", TestStrings.text("first_run_start_hint"))
         assertEquals("방금 소리가 들렸나요?", TestStrings.text("guide_sound_check_title"))
-        assertEquals("‘음성 안내 확인입니다’ 가 들리지 않았다면 미디어 음량을 올려 주세요", TestStrings.text("guide_sound_check_body"))
-        assertEquals("음성 안내 확인입니다", TestStrings.text("guide_sound_check_sample"))
+        assertEquals("\u2018${TestStrings.text("service_voice_preparing")}\u2019 \uac00 \ub4e4\ub9ac\uc9c0 \uc54a\uc558\ub2e4\uba74 \ubbf8\ub514\uc5b4 \uc74c\ub7c9\uc744 \uc62c\ub824 \uc8fc\uc138\uc694", TestStrings.text("guide_sound_check_body"))
         assertEquals("확인", TestStrings.text("guide_sound_check_confirm"))
         assertEquals("다시 보지 않기", TestStrings.text("guide_sound_check_hide"))
 
@@ -50,5 +50,13 @@ class SoundCheckSheetTest {
         removedNames.forEach { name ->
             assertFalse(strings.contains("name=\"$name\""), "Unexpected retained string: $name")
         }
+    }
+
+    @Test
+    fun soundCheckSheetIsSilentAndScrollable() {
+        val sheet = File("src/main/kotlin/com/trailnav/app/SoundCheckSheet.kt").readText()
+        assertFalse(sheet.contains("TtsController"))
+        assertFalse(sheet.contains("guide_sound_check_sample"))
+        assertTrue(sheet.contains("ScrollView"))
     }
 }

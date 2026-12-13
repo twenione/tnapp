@@ -3,6 +3,9 @@ package com.trailnav.app
 internal object UiMetrics {
     const val MIN_TOUCH_DP = 48
     const val SCREEN_SIDE_MARGIN_DP = 20
+    const val SCREEN_HEADER_HEIGHT_DP = 56
+    const val SCREEN_HEADER_CONTENT_GAP_DP = 12
+    const val SCREEN_BOTTOM_PADDING_DP = 24
     const val GAP_DP = 12
 
     const val RADIUS_CARD_DP = 14
@@ -17,6 +20,7 @@ internal object UiMetrics {
     const val BORDER_SELECTED_DP = 2
 
     const val TEXT_SCREEN_TITLE_SP = 26
+    const val TEXT_SCREEN_TITLE_WITH_BACK_SP = 22
     const val TEXT_SHEET_TITLE_SP = 22
     const val TEXT_KEY_NUMBER_SP = 40
     const val TEXT_REMAINING_SP = 30

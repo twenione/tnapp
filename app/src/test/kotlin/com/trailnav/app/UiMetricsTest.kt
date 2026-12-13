@@ -6,6 +6,14 @@ import kotlin.test.assertTrue
 
 class UiMetricsTest {
     @Test
+    fun screenHeadersUseTheSharedGeometryAndBackTitleScale() {
+        assertEquals(56, UiMetrics.SCREEN_HEADER_HEIGHT_DP)
+        assertEquals(12, UiMetrics.SCREEN_HEADER_CONTENT_GAP_DP)
+        assertEquals(24, UiMetrics.SCREEN_BOTTOM_PADDING_DP)
+        assertEquals(22, UiMetrics.TEXT_SCREEN_TITLE_WITH_BACK_SP)
+    }
+
+    @Test
     fun minimumTouchSizeIsFortyEightDp() {
         assertEquals(48, UiMetrics.MIN_TOUCH_DP)
     }

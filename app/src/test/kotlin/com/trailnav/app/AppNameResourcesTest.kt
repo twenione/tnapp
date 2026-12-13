@@ -22,14 +22,16 @@ class AppNameResourcesTest {
     }
 
     @Test
-    fun englishResourcesContainExactlyTheThreeSpecifiedNamesAndValues() {
+    fun englishResourcesContainExactlyTheFiveSpecifiedNamesAndValues() {
         val english = strings(englishStringsPath)
-        assertEquals(3, english.size)
+        assertEquals(5, english.size)
         assertEquals(
             mapOf(
                 "app_name" to "TrailCue",
                 "main_home_title" to "TrailCue",
                 "notification_channel_name" to "TrailCue guidance",
+                "guide_sound_check_body" to "If you did not hear “Preparing guidance.”, raise the media volume.",
+                "service_voice_preparing" to "Preparing guidance.",
             ),
             english.toMap(),
         )

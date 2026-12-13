@@ -129,6 +129,7 @@ class VoiceAndGpsTest {
         assertNull(monitor.onProviderError())
 
         monitor.start()
+        assertNull(monitor.onLocation(TrailLocation(1L, 0.0, 0.0, 5f, null, null, "fake")))
         assertIs<GpsSignalEvent.ProviderError>(monitor.onProviderError())
         assertNull(monitor.onNoFixTimeout())
 
@@ -138,6 +139,24 @@ class VoiceAndGpsTest {
         assertNull(monitor.onLocation(TrailLocation(1L, 0.0, 0.0, 80f, null, null, "fake")))
     }
 
+    @Test
+    fun providerErrorBeforeFirstLocationDoesNotSpeakOrConsumeNoFixWarning() {
+        val monitor = GpsSignalMonitor()
+        monitor.start()
+
+        assertNull(monitor.onProviderError())
+        assertIs<GpsSignalEvent.NoFixTimeout>(monitor.onNoFixTimeout())
+    }
+
+    @Test
+    fun providerErrorAfterFirstLocationIsDeliveredAsWarning() {
+        val monitor = GpsSignalMonitor()
+        monitor.start()
+
+        assertNull(monitor.onLocation(TrailLocation(1L, 0.0, 0.0, 5f, null, null, "fake")))
+        assertIs<GpsSignalEvent.ProviderError>(monitor.onProviderError())
+        assertNull(monitor.onProviderError())
+    }
     @Test
     fun gpsSignalPromptsDoNotSuggestPermissionForGrantedButUnavailableSignal() {
         assertEquals(
