@@ -190,12 +190,45 @@ class TurnGuidanceTest {
         return RouteModel.fromGpx("<gpx><trk><trkseg>$track</trkseg></trk></gpx>", config)
     }
 
+    private fun sameDirectionTurnsRoute(gapMeters: Double, config: GuideConfig): RouteModel {
+        val metersPerDegreeLatitude = 111_195.0
+        val metersPerDegreeLongitude = metersPerDegreeLatitude * cos(Math.toRadians(10.0))
+        val startLat = 10.0
+        val startLon = 20.0
+        val points = listOf(
+            GeoPoint(startLat, startLon),
+            GeoPoint(startLat + 50.0 / metersPerDegreeLatitude, startLon),
+            GeoPoint(startLat + 100.0 / metersPerDegreeLatitude, startLon),
+            GeoPoint(startLat + 100.0 / metersPerDegreeLatitude, startLon + gapMeters / metersPerDegreeLongitude),
+            GeoPoint(startLat + 50.0 / metersPerDegreeLatitude, startLon + gapMeters / metersPerDegreeLongitude),
+            GeoPoint(startLat, startLon + gapMeters / metersPerDegreeLongitude),
+        )
+        val track = points.joinToString("") { point ->
+            "<trkpt lat=\"${point.lat}\" lon=\"${point.lon}\"/>"
+        }
+        return RouteModel.fromGpx("<gpx><trk><trkseg>$track</trkseg></trk></gpx>", config)
+    }
+
     private fun frameAt(route: RouteModel, pointIndex: Int, timestamp: Long) =
         SensorFrame(timestamp, route.sourcePoints[pointIndex].lat, route.sourcePoints[pointIndex].lon, 5f, 1f, null)
 
     private fun afterFirstTurn(route: RouteModel, config: GuideConfig, expectedGapMeters: Double = 27.0): GuideResult {
         assertTrue(route.turns.size >= 2, "synthetic route must contain both right-angle turns")
         assertTrue(kotlin.math.abs((route.turns[1].s - route.turns[0].s) - expectedGapMeters) < 2.0)
+        var result = guide(GuideState.initial(route), frameAt(route, 0, 0L), config)
+        result = guide(result.nextState, frameAt(route, 1, 1_000L), config)
+        assertIs<Guidance.TurnAhead>(result.guidance)
+        assertEquals("0", result.reason.details["turnIndex"])
+        result = guide(result.nextState, frameAt(route, 2, 2_000L), config)
+        assertIs<Guidance.TurnNow>(result.guidance)
+        assertEquals("0", result.reason.details["turnIndex"])
+        return guide(result.nextState, frameAt(route, 3, 3_000L), config)
+    }
+
+    private fun sameDirectionSecondTurnNow(route: RouteModel, config: GuideConfig): GuideResult {
+        assertTrue(route.turns.size >= 2, "synthetic route must contain both right-angle turns")
+        assertEquals(Side.RIGHT, route.turns[0].side)
+        assertEquals(Side.RIGHT, route.turns[1].side)
         var result = guide(GuideState.initial(route), frameAt(route, 0, 0L), config)
         result = guide(result.nextState, frameAt(route, 1, 1_000L), config)
         assertIs<Guidance.TurnAhead>(result.guidance)
@@ -257,6 +290,50 @@ class TurnGuidanceTest {
         val secondTurn = afterFirstTurn(smallerGapRoute, smallerGapConfig)
         assertIs<Guidance.TurnAhead>(secondTurn.guidance)
         assertEquals("1", secondTurn.reason.details["turnIndex"])
+
+        val sameDirectionDefault = adjacentTurnsConfig()
+        val sameDirectionDefaultRoute = sameDirectionTurnsRoute(10.0, sameDirectionDefault)
+        assertTrue(kotlin.math.abs((sameDirectionDefaultRoute.turns[1].s - sameDirectionDefaultRoute.turns[0].s) - 10.0) < 2.0)
+        assertNull(sameDirectionSecondTurnNow(sameDirectionDefaultRoute, sameDirectionDefault).guidance)
+
+        val sameDirectionNarrowGap = adjacentTurnsConfig(5.0)
+        val sameDirectionNarrowGapRoute = sameDirectionTurnsRoute(10.0, sameDirectionNarrowGap)
+        val sameDirectionNow = sameDirectionSecondTurnNow(sameDirectionNarrowGapRoute, sameDirectionNarrowGap)
+        assertIs<Guidance.TurnNow>(sameDirectionNow.guidance)
+        assertEquals(1, (sameDirectionNow.guidance as Guidance.TurnNow).turnIndex)
+    }
+
+    @Test
+    fun sameDirectionTurnNowIsMergedConsumedAndRecorded() {
+        val config = adjacentTurnsConfig()
+        val route = sameDirectionTurnsRoute(10.0, config)
+        assertTrue(kotlin.math.abs((route.turns[1].s - route.turns[0].s) - 10.0) < 2.0)
+
+        val merged = sameDirectionSecondTurnNow(route, config)
+
+        assertNull(merged.guidance, "the second same-direction turn-now cue is merged")
+        assertTrue(1 in merged.nextState.completedTurnAheadIndices)
+        assertTrue(1 in merged.nextState.completedTurnNowIndices)
+        val discarded = merged.nextState.discardedEvents.last()
+        assertEquals("TURN_NOW", discarded.event)
+        assertEquals("1", discarded.threshold)
+        assertEquals("merged-same-direction", discarded.reason)
+        assertTrue(discarded.progressMeters.isFinite())
+
+        val repeated = guide(merged.nextState, frameAt(route, 3, 4_000L), config)
+        assertNull(repeated.guidance, "the merged turn-now target is consumed")
+    }
+
+    @Test
+    fun sameDirectionTurnNowOutsideMergeGapStillAnnounces() {
+        val config = adjacentTurnsConfig()
+        val route = sameDirectionTurnsRoute(70.0, config)
+        assertTrue(route.turns[1].s - route.turns[0].s >= config.turnMergeGapMeters)
+
+        val secondNow = sameDirectionSecondTurnNow(route, config)
+
+        assertIs<Guidance.TurnNow>(secondNow.guidance)
+        assertEquals(1, (secondNow.guidance as Guidance.TurnNow).turnIndex)
     }
 
     @Test

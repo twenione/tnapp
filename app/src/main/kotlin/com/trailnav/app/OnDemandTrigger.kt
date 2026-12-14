@@ -12,12 +12,12 @@ data class OnDemandConfig(
     val debounceMillis: Long = 1_500L,
     // 정지 게이트 전제: 멈춰서 연속으로 흔들 때 중복 방지 (D-069)
     val shakeCooldownMillis: Long = 60_000L,
-    // Provisional field-test baseline: walking-like 3.0-6.5 m/s² samples do
-    // not trigger; a deliberate shake must reach 8.0 m/s² four times in the
-    // window. Revisit after separate normal-walk and deliberate-shake runs.
+    // A deliberate shake requires four rising-edge peaks at least 100 ms apart
+    // within the one-second window (D-302).
     val shakeThresholdMetersPerSecondSquared: Double = 8.0,
     val shakeHitsRequired: Int = 4,
-    val shakeWindowMillis: Long = 700L,
+    val shakePeakMinSeparationMillis: Long = 100L,
+    val shakeWindowMillis: Long = 1_000L,
     val stopGateSpeedThresholdMps: Float = 0.5f,
     val stopGateSettleMillis: Long = 3_000L,
     val stopGateStaleMillis: Long = 5_000L,
@@ -31,6 +31,7 @@ fun OnDemandConfig.toWireMap(): Map<String, String> = linkedMapOf(
     "shake_threshold" to shakeThresholdMetersPerSecondSquared.toString(),
     "shake_hits" to shakeHitsRequired.toString(),
     "shake_window_ms" to shakeWindowMillis.toString(),
+    "shake_peak_separation_ms" to shakePeakMinSeparationMillis.toString(),
     "shake_cooldown_ms" to shakeCooldownMillis.toString(),
     "stop_gate" to "temporary",
     "stop_gate_speed_mps" to stopGateSpeedThresholdMps.toString(),
@@ -321,15 +322,22 @@ fun routeOnDemandRequest(
  * acceleration magnitude after gravity removal.
  */
 class ShakeDetector(private val config: OnDemandConfig) {
-    private val hits = ArrayDeque<Long>()
+    private val peaks = ArrayDeque<Long>()
+    private var aboveThreshold = false
 
     fun onSample(timestampMillis: Long, magnitudeMetersPerSecondSquared: Double): Boolean {
-        while (hits.isNotEmpty() && timestampMillis - hits.first() > config.shakeWindowMillis) hits.removeFirst()
-        if (magnitudeMetersPerSecondSquared < config.shakeThresholdMetersPerSecondSquared) return false
-        hits.addLast(timestampMillis)
-        while (hits.size > config.shakeHitsRequired) hits.removeFirst()
-        if (hits.size < config.shakeHitsRequired) return false
-        hits.clear()
+        while (peaks.isNotEmpty() && timestampMillis - peaks.first() > config.shakeWindowMillis) peaks.removeFirst()
+        if (magnitudeMetersPerSecondSquared < config.shakeThresholdMetersPerSecondSquared) {
+            aboveThreshold = false
+            return false
+        }
+        if (aboveThreshold) return false
+        aboveThreshold = true
+        val lastPeak = peaks.lastOrNull()
+        if (lastPeak != null && timestampMillis - lastPeak < config.shakePeakMinSeparationMillis) return false
+        peaks.addLast(timestampMillis)
+        if (peaks.size < config.shakeHitsRequired) return false
+        peaks.clear()
         return true
     }
 }
