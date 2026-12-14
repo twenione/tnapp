@@ -51,6 +51,7 @@ class TrailForegroundService : Service() {
     private val voiceCompletionCallbacks = mutableMapOf<String, () -> Unit>()
     private val turnExpiryCallbacks = mutableMapOf<String, Runnable>()
     private var gpsSignalMonitor: GpsSignalMonitor? = null
+    private var routePreparationStage = RoutePreparationStage.PREPARING
     private var onRouteVoiceScheduler: OnRouteVoiceScheduler? = null
     private var onRouteVoiceMode = NavigationPreferences.PeriodicVoiceMode.OFF
     private var currentRoute: RouteModel? = null
@@ -289,6 +290,7 @@ class TrailForegroundService : Service() {
         activeSessionId = sessionId
         lastLocation = null
         lastLocationSeq = null
+        routePreparationStage = RoutePreparationStage.PREPARING
         gpsSignalMonitor = GpsSignalMonitor().also { it.start() }
         this.onRouteVoiceMode = onRouteVoiceMode
         onRouteVoiceScheduler = OnRouteVoiceScheduler(
@@ -352,7 +354,13 @@ class TrailForegroundService : Service() {
                 onLocation = ::onLocation,
                 onError = { error ->
                     logger?.appendError("location", error.message ?: error::class.java.simpleName)
-                    gpsSignalMonitor?.onProviderError()?.let {
+                    if (routePreparationStage == RoutePreparationStage.PREPARING) {
+                        logger?.appendSystem(
+                            "location.error-suppressed",
+                            mapOf("stage" to RoutePreparationStage.PREPARING.wireName),
+                        )
+                    }
+                    gpsSignalMonitor?.onProviderError(routePreparationStage)?.let {
                         logger?.appendSystem("location.error-warning")
                         announceGpsSignal(it)
                     }
@@ -1252,6 +1260,7 @@ class TrailForegroundService : Service() {
     }
 
     private fun publishRoutePreparation(stage: RoutePreparationStage) {
+        routePreparationStage = stage
         sendBroadcast(
             Intent(ACTION_ROUTE_PREPARATION_UPDATE)
                 .setPackage(packageName)

@@ -50,7 +50,8 @@ class GpsSignalMonitor(
         return GpsSignalEvent.NoFixTimeout
     }
 
-    fun onProviderError(): GpsSignalEvent? {
+    fun onProviderError(preparationStage: RoutePreparationStage = RoutePreparationStage.DIRECTION_CONFIRMED): GpsSignalEvent? {
+        if (preparationStage == RoutePreparationStage.PREPARING) return null
         if (!active || !receivedLocation || providerErrorIssued || noFixEventIssued) return null
         providerErrorIssued = true
         // A provider failure is the stronger and immediate form of the

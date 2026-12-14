@@ -6,7 +6,15 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.drawable.Drawable
+import android.text.style.ReplacementSpan
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -21,7 +29,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.accessibility.AccessibilityViewCommand
 import androidx.core.widget.ImageViewCompat
+import androidx.core.widget.TextViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import android.text.SpannableString
@@ -67,6 +78,11 @@ internal class GuideActivity : AppCompatActivity() {
     private var lastSpokenText: String? = null
     private var lastSpokenMeasureKey: String? = null
     private var soundCheckDialog: AlertDialog? = null
+    private val endHoldState = HoldToConfirmState()
+    private val endHoldHandler = Handler(Looper.getMainLooper())
+    private var endHoldBackground: HoldToConfirmBackgroundDrawable? = null
+    private var endHoldTick: Runnable? = null
+    private var endButtonArrived: Boolean? = null
 
     private val serviceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context, intent: Intent) {
@@ -366,12 +382,28 @@ internal class GuideActivity : AppCompatActivity() {
         val arrived = presentation.kind == GuideStatusKind.ARRIVED
         standardControls.visibility = View.VISIBLE
         arrivalEndButton.visibility = View.VISIBLE
+        if (endButtonArrived != arrived) {
+            configureArrivalEndButton(arrived)
+        }
+        updateRouteHeader()
+    }
+
+    private fun configureArrivalEndButton(arrived: Boolean) {
+        cancelEndHold()
+        endButtonArrived = arrived
+        endHoldBackground = null
+        arrivalEndButton.setOnTouchListener(null)
         if (arrived) {
             arrivalEndButton.text = getString(R.string.guidance_end)
             UiKit.styleButton(arrivalEndButton, UiKit.ButtonStyle.PRIMARY, UiMetrics.ButtonSize.LARGE)
             arrivalEndButton.setOnClickListener { sendServiceAction(TrailForegroundService.ACTION_END_GUIDANCE) }
-            arrivalEndButton.setOnLongClickListener(null)
             arrivalEndButton.contentDescription = getString(R.string.guidance_end)
+            ViewCompat.replaceAccessibilityAction(
+                arrivalEndButton,
+                AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK,
+                null,
+                null,
+            )
         } else {
             arrivalEndButton.text = twoLineLabel(
                 getString(R.string.guidance_end),
@@ -383,13 +415,97 @@ internal class GuideActivity : AppCompatActivity() {
             )
             UiKit.styleButton(arrivalEndButton, UiKit.ButtonStyle.GRAY, UiMetrics.ButtonSize.LARGE)
             arrivalEndButton.setOnClickListener { }
-            arrivalEndButton.setOnLongClickListener {
-                sendServiceAction(TrailForegroundService.ACTION_END_GUIDANCE)
-                true
-            }
+            val baseBackground = arrivalEndButton.background.mutate()
+            endHoldBackground = HoldToConfirmBackgroundDrawable(
+                base = baseBackground,
+                fillColor = ContextCompat.getColor(this, R.color.tn_primary_tint),
+                cornerRadiusPx = dp(UiMetrics.RADIUS_BUTTON_LARGE_DP).toFloat(),
+            ).also { arrivalEndButton.background = it }
+            arrivalEndButton.setOnTouchListener(::onEndButtonTouch)
             arrivalEndButton.contentDescription = getString(R.string.guide_end_long_press_accessibility)
+            ViewCompat.replaceAccessibilityAction(
+                arrivalEndButton,
+                AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK,
+                getString(R.string.guide_end_long_press_accessibility),
+                AccessibilityViewCommand { _, _ ->
+                    sendServiceAction(TrailForegroundService.ACTION_END_GUIDANCE)
+                    true
+                },
+            )
         }
-        updateRouteHeader()
+    }
+
+    private fun onEndButtonTouch(view: View, event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                endHoldState.begin(SystemClock.uptimeMillis())
+                view.isPressed = true
+                endHoldBackground?.setProgress(0f)
+                scheduleEndHoldTick()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!isInside(view, event.x, event.y)) cancelEndHold()
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!isInside(view, event.x, event.y)) {
+                    cancelEndHold()
+                } else if (endHoldState.isCompleted) {
+                    view.isPressed = false
+                    clearEndHoldTick()
+                } else {
+                    val frame = endHoldState.advance(SystemClock.uptimeMillis())
+                    endHoldBackground?.setProgress(frame.progress)
+                    if (frame.completedNow) {
+                        completeEndHold()
+                    } else {
+                        cancelEndHold()
+                    }
+                    view.isPressed = false
+                }
+            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE, MotionEvent.ACTION_POINTER_DOWN -> cancelEndHold()
+        }
+        return true
+    }
+
+    private fun isInside(view: View, x: Float, y: Float): Boolean =
+        x >= 0f && x <= view.width && y >= 0f && y <= view.height
+
+    private fun scheduleEndHoldTick() {
+        if (endHoldTick != null) return
+        val tick = object : Runnable {
+            override fun run() {
+                endHoldTick = null
+                val frame = endHoldState.advance(SystemClock.uptimeMillis())
+                endHoldBackground?.setProgress(frame.progress)
+                if (frame.completedNow) {
+                    completeEndHold()
+                } else if (endHoldState.isActive) {
+                    endHoldTick = this
+                    endHoldHandler.postDelayed(this, END_HOLD_FRAME_MILLIS)
+                }
+            }
+        }
+        endHoldTick = tick
+        endHoldHandler.postDelayed(tick, END_HOLD_FRAME_MILLIS)
+    }
+
+    private fun completeEndHold() {
+        clearEndHoldTick()
+        arrivalEndButton.isPressed = false
+        sendServiceAction(TrailForegroundService.ACTION_END_GUIDANCE)
+    }
+
+    private fun cancelEndHold() {
+        clearEndHoldTick()
+        endHoldState.cancel()
+        endHoldBackground?.setProgress(0f)
+        if (::arrivalEndButton.isInitialized) arrivalEndButton.isPressed = false
+    }
+
+    private fun clearEndHoldTick() {
+        endHoldTick?.let(endHoldHandler::removeCallbacks)
+        endHoldTick = null
     }
 
     private fun renderStatusCard(presentation: GuideStatusPresentation) {
@@ -791,23 +907,24 @@ internal class GuideActivity : AppCompatActivity() {
 
     private fun createStandardControls(): LinearLayout {
         val onDemandButton = Button(this).apply {
-            text = controlButtonLabel(getString(R.string.guide_on_demand_short))
             UiKit.styleButton(this, UiKit.ButtonStyle.OUTLINE, UiMetrics.ButtonSize.REGULAR)
-            maxLines = 2
+            setIconAndLabel(
+                label = getString(R.string.guide_on_demand_short),
+                drawableRes = R.drawable.ic_volume_up,
+                tintRes = R.color.tn_primary,
+            )
+            maxLines = 1
             setHorizontallyScrolling(false)
             gravity = Gravity.CENTER
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            compoundDrawablePadding = dp(6)
-            setStartIcon(R.drawable.ic_volume_up, R.color.tn_primary)
             setOnClickListener { sendServiceAction(TrailForegroundService.ACTION_ON_DEMAND_NOW) }
         }
         toneButton = Button(this).apply {
             UiKit.styleButton(this, UiKit.ButtonStyle.NEUTRAL_OUTLINE, UiMetrics.ButtonSize.REGULAR)
-            maxLines = 2
+            maxLines = 1
             setHorizontallyScrolling(false)
             gravity = Gravity.CENTER
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            compoundDrawablePadding = dp(6)
             setOnClickListener { showToneSheet() }
         }
         return LinearLayout(this).apply {
@@ -840,10 +957,23 @@ internal class GuideActivity : AppCompatActivity() {
             drawable.setBounds(0, 0, dp(sizeDp), dp(sizeDp))
         }
 
-    private fun controlButtonLabel(text: String): String = text.replaceFirst(" ", "\n")
-
-    private fun Button.setStartIcon(drawableRes: Int, tintRes: Int) {
-        setCompoundDrawablesRelative(iconDrawable(drawableRes, tintRes, 24), null, null, null)
+    private fun Button.setIconAndLabel(label: String, drawableRes: Int, tintRes: Int) {
+        val icon = iconDrawable(drawableRes, tintRes, CONTROL_BUTTON_ICON_DP)
+        val textLabel = controlButtonLabel(label)
+        val displayedLabel = if (icon == null) textLabel else SpannableString("\uFFFC$textLabel").apply {
+            setSpan(LeadingIconSpan(icon, dp(CONTROL_BUTTON_ICON_GAP_DP)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        text = displayedLabel
+        contentDescription = textLabel
+        maxLines = 1
+        setHorizontallyScrolling(false)
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+            this,
+            CONTROL_BUTTON_MIN_TEXT_SP,
+            UiMetrics.ButtonSize.REGULAR.textSp,
+            1,
+            android.util.TypedValue.COMPLEX_UNIT_SP,
+        )
     }
 
     private fun twoLineLabel(title: String, hint: String, titleSp: Float, hintSp: Float, baseSp: Float, hintColor: Int): SpannableString {
@@ -914,10 +1044,10 @@ internal class GuideActivity : AppCompatActivity() {
     private fun updateToneButton() {
         if (!::toneButton.isInitialized) return
         val interval = NavigationPreferences.voice(this).intervalSeconds
-        toneButton.text = controlButtonLabel(resolveGuideText(GuideStatusText.toneSelection(interval).buttonLabel))
-        toneButton.setStartIcon(
-            if (interval > 0L) R.drawable.ic_notifications else R.drawable.ic_notifications_off,
-            R.color.tn_text,
+        toneButton.setIconAndLabel(
+            label = resolveGuideText(GuideStatusText.toneSelection(interval).buttonLabel),
+            drawableRes = if (interval > 0L) R.drawable.ic_notifications else R.drawable.ic_notifications_off,
+            tintRes = R.color.tn_text,
         )
     }
 
@@ -1057,5 +1187,43 @@ internal class GuideActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_START_WITH_PREPARING = "guide_start_with_preparing"
+        private const val CONTROL_BUTTON_ICON_DP = 24
+        private const val CONTROL_BUTTON_ICON_GAP_DP = 6
+        private const val CONTROL_BUTTON_MIN_TEXT_SP = 12
+        private const val END_HOLD_FRAME_MILLIS = 16L
     }
 }
+
+private class LeadingIconSpan(
+    private val drawable: Drawable,
+    private val gapPx: Int,
+) : ReplacementSpan() {
+    override fun getSize(
+        paint: Paint,
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        fontMetricsInt: Paint.FontMetricsInt?,
+    ): Int = drawable.bounds.width().coerceAtLeast(0) + gapPx
+
+    override fun draw(
+        canvas: Canvas,
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        x: Float,
+        top: Int,
+        y: Int,
+        bottom: Int,
+        paint: Paint,
+    ) {
+        val fontMetrics = paint.fontMetricsInt
+        val iconTop = y + (fontMetrics.ascent + fontMetrics.descent - drawable.bounds.height()) / 2
+        val save = canvas.save()
+        canvas.translate(x, iconTop.toFloat())
+        drawable.draw(canvas)
+        canvas.restoreToCount(save)
+    }
+}
+
+internal fun controlButtonLabel(text: String): String = text

@@ -7,6 +7,7 @@ internal object UiMetrics {
     const val SCREEN_HEADER_CONTENT_GAP_DP = 12
     const val SCREEN_BOTTOM_PADDING_DP = 24
     const val GAP_DP = 12
+    const val GUIDANCE_END_HOLD_DURATION_MILLIS = 1_500L
 
     const val RADIUS_CARD_DP = 14
     const val RADIUS_BUTTON_LARGE_DP = 16
