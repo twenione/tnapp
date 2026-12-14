@@ -157,6 +157,18 @@ class VoiceAndGpsTest {
         assertIs<GpsSignalEvent.ProviderError>(monitor.onProviderError())
         assertNull(monitor.onProviderError())
     }
+
+    @Test
+    fun providerErrorAfterFirstLocationDuringPreparingIsSuppressed() {
+        val monitor = GpsSignalMonitor()
+        monitor.start()
+        assertNull(monitor.onLocation(TrailLocation(1L, 0.0, 0.0, 5f, null, null, "fake")))
+
+        assertNull(monitor.onProviderError(RoutePreparationStage.PREPARING))
+        assertIs<GpsSignalEvent.ProviderError>(monitor.onProviderError(RoutePreparationStage.DIRECTION_CONFIRMED))
+        assertNull(monitor.onProviderError(RoutePreparationStage.DIRECTION_CONFIRMED))
+    }
+
     @Test
     fun gpsSignalPromptsDoNotSuggestPermissionForGrantedButUnavailableSignal() {
         assertEquals(
