@@ -34,7 +34,7 @@ class SpeakOrRecordInvariantTest {
         "E7" to setOf("late-start"),
         "E8" to setOf("disabled", "offroute", "interval", "priority"),
         "TURN_AHEAD" to setOf("direction-unknown"),
-        "TURN_NOW" to setOf("direction-unknown", "priority-turnaround"),
+        "TURN_NOW" to setOf("direction-unknown", "priority-turnaround", "merged-same-direction"),
     )
 
     @Test
@@ -82,7 +82,7 @@ class SpeakOrRecordInvariantTest {
         val fixtureRuns = sessions.map { directory -> runSession(directory, gaps, duplicates) }
         val roundTripRuns = runRoundTripInvariantFixtures(gaps, duplicates)
         val e7LateStartRun = runE7LateStartInvariantFixture(gaps, duplicates)
-        val runs = fixtureRuns + roundTripRuns + e7LateStartRun
+        val runs = fixtureRuns + roundTripRuns + e7LateStartRun + runSameDirectionTurnMergeInvariantFixture()
         val exceptionFile = Files.readString(E5EventCountSupport.repositoryRoot().resolve("tools/known_exceptions.json"))
         val allowlist = jsonObjects(exceptionFile, "unrecorded_allowlist").map { fields ->
             fields.getValue("event") to fields.getValue("reason")
@@ -448,6 +448,55 @@ class SpeakOrRecordInvariantTest {
             Files.writeString(temporary.resolve("manifest.json"), config)
             Files.writeString(temporary.resolve("events.ndjson"), events)
             return runSession(temporary, gaps, duplicates)
+        } finally {
+            Files.walk(temporary).use { paths ->
+                paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists)
+            }
+        }
+    }
+
+    private fun runSameDirectionTurnMergeInvariantFixture(): RunResult {
+        val temporary = Files.createTempDirectory("task156-same-direction-turn-merge-")
+        val routeGpx = roundTripGpx(
+            listOf(
+                EnuPoint(0.0, 0.0),
+                EnuPoint(0.0, 50.0),
+                EnuPoint(0.0, 100.0),
+                EnuPoint(10.0, 100.0),
+                EnuPoint(10.0, 50.0),
+                EnuPoint(10.0, 0.0),
+            ),
+        )
+        val route = RouteModel.fromGpx(routeGpx)
+        check(route.turns.size >= 2 && route.turns[0].side == Side.RIGHT && route.turns[1].side == Side.RIGHT) {
+            "same-direction invariant fixture route did not produce two right turns: ${route.turns}"
+        }
+        check(route.turns[1].s - route.turns[0].s < GuideConfig().turnMergeGapMeters) {
+            "same-direction invariant fixture turns are outside the merge gap: ${route.turns}"
+        }
+        val manifest = """{"engine":{"config":{"eventMinIntervalSeconds":0.0,"turnAheadDistanceMeters":11.0,"turnNowDistanceMeters":10.0,"events":{"E1":false,"E2":false,"E3":false,"E4":false,"E5":false,"E6":false,"E7":false,"E8":false}}}}"""
+        val finalMeters = minOf(route.turns[1].s + 20.0, route.totalLengthMeters)
+        val events = progressPath(0.0 to finalMeters).mapIndexed { index, meters ->
+            val point = E5EventCountSupport.pointAt(route, meters)
+            """{"seq":${index * 2},"t":${index.toDouble()},"stream":"loc","lat":${point.lat},"lon":${point.lon},"accuracy":5.0,"speed_mps":1.2,"provider":"synthetic"}"""
+        }.joinToString("\n", postfix = "\n")
+        try {
+            Files.writeString(temporary.resolve("route.gpx"), routeGpx)
+            Files.writeString(temporary.resolve("manifest.json"), manifest)
+            Files.writeString(temporary.resolve("events.ndjson"), events)
+            val fixtureGaps = mutableListOf<Gap>()
+            val fixtureDuplicates = mutableListOf<String>()
+            val run = runSession(temporary, fixtureGaps, fixtureDuplicates)
+            check(fixtureDuplicates.isEmpty()) {
+                "same-direction turn merge fixture spoke and recorded one target: $fixtureDuplicates"
+            }
+            check(fixtureGaps.size == 1 && fixtureGaps.single().event == "TURN_AHEAD" &&
+                fixtureGaps.single().category == "passed-or-merged" && fixtureGaps.single().target == "1"
+            ) { "same-direction fixture did not isolate the existing merged-ahead gap: $fixtureGaps" }
+            check(run.transitions.flatMap(::records).any {
+                it.event == "TURN_NOW" && it.threshold == "1" && it.reason == "merged-same-direction"
+            }) { "same-direction fixture did not record TURN_NOW/merged-same-direction" }
+            return run
         } finally {
             Files.walk(temporary).use { paths ->
                 paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists)

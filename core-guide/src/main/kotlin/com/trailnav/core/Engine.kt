@@ -1870,6 +1870,31 @@ private fun evaluateTurnGuidance(
         "side" to turn.side.name,
         "angleDegrees" to turn.angleDegrees.toString()
     )
+    if (remaining <= config.turnNowDistanceMeters && index > 0) {
+        val previousTurn = state.route.turns[index - 1]
+        val mergeSameDirectionNow =
+            !previousTurn.isTurnaround &&
+                !turn.isTurnaround &&
+                previousTurn.side == turn.side &&
+                turn.s - previousTurn.s < config.turnMergeGapMeters &&
+                index - 1 in next.completedTurnNowIndices
+        if (mergeSameDirectionNow) {
+            return TurnEvaluation(
+                next.copy(
+                    completedTurnAheadIndices = next.completedTurnAheadIndices + index,
+                    completedTurnNowIndices = next.completedTurnNowIndices + index,
+                    discardedEvents = next.discardedEvents + DiscardedEvent(
+                        event = "TURN_NOW",
+                        threshold = index.toString(),
+                        reason = "merged-same-direction",
+                        progressMeters = match.projectedMeters,
+                    ),
+                ),
+                null,
+                Reason("turn.now-merged", thresholds, details = details),
+            )
+        }
+    }
     return if (remaining <= config.turnNowDistanceMeters) {
         TurnEvaluation(
             next.copy(

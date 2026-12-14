@@ -9,29 +9,47 @@ import kotlin.test.assertTrue
 
 class OnDemandTriggerTest {
     @Test
-    fun walkingLikeSamplesDoNotTriggerAndFourHitsDo() {
+    fun oneFourSampleImpulseDoesNotTriggerShake() {
+        val detector = ShakeDetector(OnDemandConfig())
+        assertFalse(detector.onSample(0L, 9.0))
+        assertFalse(detector.onSample(10L, 12.0))
+        assertFalse(detector.onSample(20L, 11.0))
+        assertFalse(detector.onSample(30L, 9.5))
+    }
+
+    @Test
+    fun walkingLikeSamplesDoNotTriggerAndFourSeparatedPeaksDo() {
         val config = OnDemandConfig()
         assertEquals(true, config.shakeEnabled)
         assertEquals(60_000L, config.shakeCooldownMillis)
         assertEquals(8.0, config.shakeThresholdMetersPerSecondSquared)
         assertEquals(4, config.shakeHitsRequired)
+        assertEquals(100L, config.shakePeakMinSeparationMillis)
+        assertEquals(1_000L, config.shakeWindowMillis)
         val detector = ShakeDetector(config)
         assertFalse(detector.onSample(0L, 3.0))
         assertFalse(detector.onSample(250L, 6.5))
         assertFalse(detector.onSample(500L, 7.9))
         assertFalse(detector.onSample(750L, 8.0))
-        assertFalse(detector.onSample(800L, 8.1))
-        assertFalse(detector.onSample(850L, 8.2))
-        assertTrue(detector.onSample(900L, 8.3))
+        assertFalse(detector.onSample(760L, 8.1))
+        assertFalse(detector.onSample(770L, 3.0))
+        assertFalse(detector.onSample(900L, 8.3))
+        assertFalse(detector.onSample(910L, 3.0))
+        assertFalse(detector.onSample(1_050L, 8.1))
+        assertFalse(detector.onSample(1_060L, 3.0))
+        assertTrue(detector.onSample(1_200L, 8.3))
     }
 
     @Test
     fun nonContiguousWalkingLikeSamplesDoNotTrigger() {
         val detector = ShakeDetector(OnDemandConfig())
         assertFalse(detector.onSample(0L, 8.0))
-        assertFalse(detector.onSample(701L, 8.0))
-        assertFalse(detector.onSample(1_402L, 8.0))
-        assertFalse(detector.onSample(2_103L, 8.0))
+        assertFalse(detector.onSample(10L, 3.0))
+        assertFalse(detector.onSample(1_001L, 8.0))
+        assertFalse(detector.onSample(1_011L, 3.0))
+        assertFalse(detector.onSample(2_002L, 8.0))
+        assertFalse(detector.onSample(2_012L, 3.0))
+        assertFalse(detector.onSample(3_003L, 8.0))
     }
 
     @Test
@@ -48,8 +66,70 @@ class OnDemandTriggerTest {
     @Test
     fun hitsOutsideWindowDoNotCombine() {
         val detector = ShakeDetector(OnDemandConfig(shakeWindowMillis = 700L))
-        assertFalse(detector.onSample(0L, 3.0))
-        assertFalse(detector.onSample(701L, 3.0))
+        assertFalse(detector.onSample(0L, 9.0))
+        assertFalse(detector.onSample(10L, 3.0))
+        assertFalse(detector.onSample(701L, 9.0))
+        assertFalse(detector.onSample(711L, 3.0))
+        assertFalse(detector.onSample(1_402L, 9.0))
+        assertFalse(detector.onSample(1_412L, 3.0))
+        assertFalse(detector.onSample(2_103L, 9.0))
+    }
+
+    @Test
+    fun fourSeparatedPeaksWithinSevenHundredMillisTrigger() {
+        val detector = ShakeDetector(OnDemandConfig(shakeWindowMillis = 700L))
+        assertFalse(recordPeak(detector, 0L))
+        assertFalse(recordPeak(detector, 150L))
+        assertFalse(recordPeak(detector, 300L))
+        assertTrue(recordPeak(detector, 450L))
+    }
+
+    @Test
+    fun fourPeaksWithinOneSecondTriggerButFourOverTwelveHundredMillisDoNot() {
+        val withinWindow = ShakeDetector(OnDemandConfig())
+        assertFalse(recordPeak(withinWindow, 0L))
+        assertFalse(recordPeak(withinWindow, 300L))
+        assertFalse(recordPeak(withinWindow, 600L))
+        assertTrue(recordPeak(withinWindow, 900L))
+
+        val outsideWindow = ShakeDetector(OnDemandConfig())
+        assertFalse(recordPeak(outsideWindow, 0L))
+        assertFalse(recordPeak(outsideWindow, 400L))
+        assertFalse(recordPeak(outsideWindow, 800L))
+        assertFalse(recordPeak(outsideWindow, 1_200L))
+    }
+
+    @Test
+    fun peaksSixtyMillisApartDoNotTrigger() {
+        val detector = ShakeDetector(OnDemandConfig())
+        assertFalse(recordPeak(detector, 0L))
+        assertFalse(recordPeak(detector, 60L))
+        assertFalse(recordPeak(detector, 120L))
+        assertFalse(recordPeak(detector, 180L))
+    }
+
+    @Test
+    fun rejectedPeakDoesNotRefreshTheSeparationReference() {
+        val detector = ShakeDetector(OnDemandConfig())
+        assertFalse(recordPeak(detector, 0L))
+        assertFalse(recordPeak(detector, 60L))
+        assertFalse(recordPeak(detector, 120L))
+        assertFalse(recordPeak(detector, 180L))
+        assertFalse(recordPeak(detector, 240L))
+        assertFalse(recordPeak(detector, 300L))
+        assertTrue(recordPeak(detector, 360L))
+    }
+
+    @Test
+    fun detectionClearsThePeakWindow() {
+        val detector = ShakeDetector(OnDemandConfig())
+        assertFalse(recordPeak(detector, 0L))
+        assertFalse(recordPeak(detector, 150L))
+        assertFalse(recordPeak(detector, 300L))
+        assertTrue(recordPeak(detector, 450L))
+        assertFalse(recordPeak(detector, 600L))
+        assertFalse(recordPeak(detector, 750L))
+        assertFalse(recordPeak(detector, 900L))
     }
 
     @Test
@@ -156,10 +236,10 @@ class OnDemandTriggerTest {
         val router = OnDemandRequestRouter(config)
         val detector = ShakeDetector(config)
         val stats = ShakeStats(config.shakeThresholdMetersPerSecondSquared)
-        val samples = listOf(
-            0L to 8.0, 150L to 8.1, 300L to 8.2, 450L to 8.3,
-            1_500L to 8.0, 1_650L to 8.1, 1_800L to 8.2, 1_950L to 8.3,
-        )
+        val samples = listOf(0L, 150L, 300L, 450L, 1_500L, 1_650L, 1_800L, 1_950L)
+            .flatMap { peakAt ->
+                listOf(peakAt to 8.0, peakAt + 10L to 8.1, peakAt + 20L to 8.2, peakAt + 30L to 3.0)
+            }
         val routed = mutableListOf<OnDemandSource?>()
         var detections = 0
         for ((timestamp, deviation) in samples) {
@@ -173,8 +253,8 @@ class OnDemandTriggerTest {
         assertEquals(2, detections)
         assertEquals(listOf(OnDemandSource.SHAKE, null), routed)
         val completed = stats.record(60_000L, 6.0)
-        assertEquals(8, completed?.sampleCount)
-        assertEquals(8, completed?.thresholdExceedances)
+        assertEquals(32, completed?.sampleCount)
+        assertEquals(24, completed?.thresholdExceedances)
     }
 
     @Test
@@ -204,7 +284,8 @@ class OnDemandTriggerTest {
         assertEquals("1500", fields["debounce_ms"])
         assertEquals("8.0", fields["shake_threshold"])
         assertEquals("4", fields["shake_hits"])
-        assertEquals("700", fields["shake_window_ms"])
+        assertEquals("1000", fields["shake_window_ms"])
+        assertEquals("100", fields["shake_peak_separation_ms"])
         assertEquals("temporary", fields["stop_gate"])
         assertEquals("0.5", fields["stop_gate_speed_mps"])
         assertEquals("3000", fields["stop_gate_settle_ms"])
@@ -217,6 +298,7 @@ class OnDemandTriggerTest {
                 "shake_threshold",
                 "shake_hits",
                 "shake_window_ms",
+                "shake_peak_separation_ms",
                 "shake_cooldown_ms",
                 "stop_gate",
                 "stop_gate_speed_mps",
@@ -226,6 +308,14 @@ class OnDemandTriggerTest {
             ),
             fields.keys,
         )
+    }
+
+    private fun recordPeak(detector: ShakeDetector, timestampMillis: Long): Boolean {
+        val triggered = detector.onSample(timestampMillis, 9.0)
+        detector.onSample(timestampMillis + 10L, 12.0)
+        detector.onSample(timestampMillis + 20L, 11.0)
+        detector.onSample(timestampMillis + 30L, 3.0)
+        return triggered
     }
 
     @Test
