@@ -14,14 +14,9 @@
     "reason": "순수 함수, 내보내기 파일 문구",
     "retire": "다른 언어가 정해질 때"
   },
-  "app/src/main/kotlin/com/trailnav/app/MapIntentPolicy.kt": {
-    "lines": 13,
-    "reason": "지도 앱 후보 · 진단 문구(순수 함수)",
-    "retire": "다른 언어가 정해질 때"
-  },
   "app/src/main/kotlin/com/trailnav/app/MapOpenFallback.kt": {
-    "lines": 14,
-    "reason": "진단 문구(순수 함수)",
+    "lines": 4,
+    "reason": "지도 열기 시도 라벨(순수 함수)",
     "retire": "다른 언어가 정해질 때"
   },
   "app/src/main/kotlin/com/trailnav/app/RouteCatalog.kt": {
