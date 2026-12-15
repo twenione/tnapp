@@ -39,7 +39,6 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.core.location.LocationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -655,201 +654,17 @@ class MainActivity : AppCompatActivity() {
         return updated
     }
 
-    private data class MapUriSource(
-        val kind: MapUriKind,
-        val uri: Uri,
-    )
-
-    private data class MapDiscovery(
-        val merge: MapMergeResult,
-        val counts: MapQueryCounts,
-        val sources: List<MapUriSource>,
-    )
-
     private fun openRouteInMap(route: SavedRoute) {
-        val uri = Uri.parse(route.uri)
-        if (!RouteCatalog.isReadable(this, route)) {
-            homeNotice.show(getString(R.string.saved_route_permission_missing))
-            return
-        }
-
-        // Make the provider-backed copy before discovery. Some map apps only
-        // advertise support for a filename with a .gpx extension.
-        val cachedUri = copyRouteToMapCache(route, uri)
-        val sources = buildList {
-            add(MapUriSource(MapUriKind.ORIGINAL, uri))
-            cachedUri?.let { copy ->
-                if (copy.toString() != uri.toString()) add(MapUriSource(MapUriKind.COPY, copy))
+        when (openRouteInMapApp(this, route)) {
+            MapOpenResult.OPENED -> Unit
+            MapOpenResult.FILE_UNREADABLE -> homeNotice.show(getString(R.string.saved_route_permission_missing))
+            MapOpenResult.NO_APP -> {
+                val message = getString(R.string.map_app_unavailable)
+                homeNotice.show(message)
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             }
         }
-        val discovery = discoverMapCandidates(sources)
-        val diagnostics = MapCandidateDiagnostics(
-            candidates = discovery.merge.candidates.map { it.label },
-            excludedLabels = discovery.merge.excludedLabels,
-        )
-        val discoveryLine = mapFallbackDiagnostic(
-            discovery.counts,
-            FallbackOutcome(null, 0, 0, 0),
-            diagnostics,
-        )
-
-        if (requiresUserChoice(discovery.merge.candidates)) {
-            homeNotice.show(discoveryLine)
-            showMapChoiceDialog(discovery, diagnostics)
-        } else {
-            runMapFallback(discovery, diagnostics)
-        }
     }
-
-    private fun discoverMapCandidates(sources: List<MapUriSource>): MapDiscovery {
-        val observations = mutableListOf<MapObservation>()
-        var counts = MapQueryCounts()
-        sources.forEach { source ->
-            val actualType = runCatching { contentResolver.getType(source.uri) }
-                .getOrNull()
-                ?.takeIf { it.isNotBlank() }
-                ?: "application/octet-stream"
-            mapIntentShapes(actualType).forEach { shape ->
-                val rawApps = runCatching {
-                    queryResolvedApps(mapViewIntent(source.uri, shape.mimeType))
-                }.getOrDefault(emptyList())
-                val filteredCount = rawApps.count(::looksLikeMapApp)
-                counts = when (source.kind to shape.kind) {
-                    MapUriKind.ORIGINAL to MapIntentShapeKind.UNTYPED -> counts.copy(
-                        originalUntypedRaw = rawApps.size,
-                        originalUntypedFiltered = filteredCount,
-                    )
-                    MapUriKind.ORIGINAL to MapIntentShapeKind.EXACT -> counts.copy(
-                        originalExactRaw = rawApps.size,
-                        originalExactFiltered = filteredCount,
-                    )
-                    MapUriKind.ORIGINAL to MapIntentShapeKind.ACTUAL -> counts.copy(
-                        originalActualRaw = rawApps.size,
-                        originalActualFiltered = filteredCount,
-                    )
-                    MapUriKind.COPY to MapIntentShapeKind.UNTYPED -> counts.copy(
-                        copyUntypedRaw = rawApps.size,
-                        copyUntypedFiltered = filteredCount,
-                    )
-                    MapUriKind.COPY to MapIntentShapeKind.EXACT -> counts.copy(
-                        copyExactRaw = rawApps.size,
-                        copyExactFiltered = filteredCount,
-                    )
-                    MapUriKind.COPY to MapIntentShapeKind.ACTUAL -> counts.copy(
-                        copyActualRaw = rawApps.size,
-                        copyActualFiltered = filteredCount,
-                    )
-                    else -> counts
-                }
-                observations += MapObservation(source.kind, shape, rawApps)
-            }
-        }
-        return MapDiscovery(mergeMapCandidates(observations), counts, sources)
-    }
-
-    private fun showMapChoiceDialog(discovery: MapDiscovery, diagnostics: MapCandidateDiagnostics) {
-        if (isFinishing || isDestroyed) return
-        val candidates = discovery.merge.candidates
-        val labels = mapChoiceLabels(candidates)
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.map_app_picker_title))
-            .setItems(labels.toTypedArray()) { _, which ->
-                when (val selection = mapChoiceAt(candidates, which)) {
-                    is MapChoiceSelection.Candidate -> launchMapCandidate(selection.candidate, discovery.sources)
-                    MapChoiceSelection.OtherApps -> runMapFallback(discovery, diagnostics)
-                    null -> Unit
-                }
-            }
-            .setNegativeButton(getString(R.string.common_cancel), null)
-            .setCancelable(true)
-            .show()
-    }
-
-    private fun launchMapCandidate(candidate: MapCandidate, sources: List<MapUriSource>) {
-        val sourceByKind = sources.associateBy { it.kind }
-        val outcome = runCandidateAttempts(candidate) { combo ->
-            val source = sourceByKind[combo.uriKind]
-                ?: return@runCandidateAttempts CandidateAttemptResult.NOT_FOUND
-            try {
-                startActivity(mapViewIntent(source.uri, combo.shape.mimeType, candidate.packageName))
-                CandidateAttemptResult.SUCCESS
-            } catch (_: android.content.ActivityNotFoundException) {
-                CandidateAttemptResult.NOT_FOUND
-            } catch (_: SecurityException) {
-                CandidateAttemptResult.SECURITY_REJECTED
-            }
-        }
-        val success = outcome.successCombo
-        if (success != null) {
-            homeNotice.show(getString(R.string.map_open_success, candidate.label, success.uriKind.label, success.shape.label))
-        } else {
-            val message = getString(R.string.map_open_failure, candidate.label, outcome.lastReason)
-            homeNotice.show(message)
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun runMapFallback(discovery: MapDiscovery, diagnostics: MapCandidateDiagnostics) {
-        val fallbackSources = discovery.sources.sortedByDescending { it.kind.priority }
-        val actualType = fallbackSources.firstOrNull()?.let { source ->
-            runCatching { contentResolver.getType(source.uri) }.getOrNull()
-        }
-        val shapes = fallbackIntentShapes(actualType)
-        val outcome = runFallbackAttempts(fallbackSources.map { it.uri.toString() }, shapes) { uriKey, shape ->
-            val intent = mapViewIntent(Uri.parse(uriKey), shape.mimeType)
-            try {
-                startActivity(intent)
-                FallbackAttemptResult.SUCCESS
-            } catch (_: android.content.ActivityNotFoundException) {
-                FallbackAttemptResult.NOT_FOUND
-            } catch (_: SecurityException) {
-                FallbackAttemptResult.SECURITY_REJECTED
-            }
-        }
-        outcome.successShape?.let { shape ->
-            homeNotice.show(getString(R.string.map_fallback_success, shape.label))
-            return
-        }
-        showMapUnavailable(mapFallbackDiagnostic(discovery.counts, outcome, diagnostics))
-    }
-
-    private fun mapViewIntent(uri: Uri, type: String?, packageName: String? = null): Intent = Intent(Intent.ACTION_VIEW).apply {
-        data = uri
-        if (type != null) this.type = type
-        if (packageName != null) setPackage(packageName)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        clipData = android.content.ClipData.newRawUri("", uri)
-    }
-
-    private fun queryResolvedApps(intent: Intent): List<ResolvedApp> = packageManager
-        .queryIntentActivities(intent, 0)
-        .mapNotNull { info ->
-            val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
-            ResolvedApp(packageName, info.loadLabel(packageManager)?.toString().orEmpty())
-        }
-
-    private fun showMapUnavailable(diagnostic: String? = null) {
-        val message = getString(R.string.map_app_unavailable)
-        homeNotice.show(if (diagnostic.isNullOrBlank()) message else "$message\n$diagnostic")
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-    }
-
-    private fun copyRouteToMapCache(route: SavedRoute, uri: Uri): Uri? {
-        return try {
-            // Keep the provider surface limited to cache/exports, shared with
-            // the session ZIP exporter. The raw SAF URI is always attempted first.
-            val shared = java.io.File(cacheDir, "exports/map").apply { mkdirs() }
-            val safeName = route.displayName.substringAfterLast('/').ifBlank { "route.gpx" }
-            val target = java.io.File(shared, safeName)
-            contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
-            } ?: return null
-            FileProvider.getUriForFile(this, "${BuildConfig.APPLICATION_ID}.fileprovider", target)
-        } catch (_: Exception) {
-            null
-        }
-    }
-
     private fun sendServiceAction(action: String, source: String) {
         startService(
             Intent(this, TrailForegroundService::class.java)

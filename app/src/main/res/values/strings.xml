@@ -16,10 +16,6 @@
     <string name="saved_route_delete_confirmation">%1$s을(를) 삭제하시겠습니까?</string>
     <string name="common_cancel">취소</string>
     <string name="common_delete">삭제</string>
-    <string name="map_app_picker_title">지도 앱 선택</string>
-    <string name="map_open_success">%1$s에서 열었습니다 (방식: %2$s·%3$s)</string>
-    <string name="map_open_failure">%1$s에서 열 수 없습니다 (%2$s)</string>
-    <string name="map_fallback_success">연결 앱 선택창을 열었습니다 (방식: %1$s)</string>
     <string name="map_app_unavailable">GPX를 열 수 있는 지도 앱이 없습니다</string>
     <string name="distance_and_time">거리와 시간</string>
     <string name="distance_only">거리만</string>
