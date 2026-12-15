@@ -2,6 +2,8 @@ package com.trailnav.app
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -102,6 +104,41 @@ class MapLauncherTest {
             .substringBefore("},\n                LinearLayout.LayoutParams")
         assertTrue(icon.contains("contentDescription = mapDescription"))
         assertTrue(progress.contains("LinearLayout.LayoutParams(dp(22), dp(22))"))
+    }
+    @Test
+    fun routeCacheFileNameSanitizesAndLimitsNames() {
+        assertEquals("오서산.gpx", routeCacheFileName("오서산"))
+        assertEquals("a.gpx", routeCacheFileName("a.gpx"))
+        assertEquals("a.GPX", routeCacheFileName("a.GPX"))
+        assertEquals("y.gpx", routeCacheFileName("x/y"))
+        assertEquals("y.gpx", routeCacheFileName("x\\y"))
+        assertEquals("a_b_c.gpx", routeCacheFileName("a:b*c"))
+        assertEquals("route.gpx", routeCacheFileName(""))
+        assertEquals("a".repeat(80) + ".gpx", routeCacheFileName("a".repeat(100)))
+    }
+
+    @Test
+    fun pickBestMapShapePrefersMostVisiblePackagesAndKeepsOrderForTies() {
+        val untyped = MapFallbackShape("untyped", null)
+        val gpx = MapFallbackShape("gpx", "application/gpx+xml")
+        val octet = MapFallbackShape("octet", "application/octet-stream")
+        assertEquals(gpx, pickBestMapShape(listOf(untyped to 1, gpx to 3, octet to 1)))
+        assertEquals(untyped, pickBestMapShape(listOf(untyped to 2, gpx to 2, octet to 1)))
+        assertNull(pickBestMapShape(listOf(untyped to 0, gpx to 0, octet to 0)))
+        assertNull(pickBestMapShape(emptyList()))
+    }
+
+    @Test
+    fun mapLauncherQueriesHandlersWithoutAnAppPickerOrNotice() {
+        val launcher = launcherSource()
+        assertTrue(launcher.contains("queryIntentActivities"))
+        assertTrue(launcher.contains("setDataAndType(uri, type)"))
+        assertFalse(launcher.contains("createChooser"))
+        assertFalse(launcher.contains("setPackage("))
+        assertFalse(launcher.contains("AlertDialog"))
+        assertFalse(launcher.contains("mapFallbackDiagnostic("))
+        assertFalse(launcher.contains("homeNotice"))
+        assertFalse(launcher.contains("Toast"))
     }
     private fun mainSource() = File("src/main/kotlin/com/trailnav/app/MainActivity.kt").readText().replace("\r\n", "\n")
 
