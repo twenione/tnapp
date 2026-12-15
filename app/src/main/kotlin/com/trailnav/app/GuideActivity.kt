@@ -822,6 +822,7 @@ internal class GuideActivity : AppCompatActivity() {
     }
 
     private fun createProgressSection(): LinearLayout {
+        val mapDescription = getString(R.string.main_view_map)
         progressWalkedLine = TextView(this).apply {
             UiKit.applyText(this, UiKit.TextRole.BODY, R.color.tn_primary_dark)
             textSize = 16f
@@ -839,12 +840,40 @@ internal class GuideActivity : AppCompatActivity() {
                 typeface = android.graphics.Typeface.create(typeface, Typeface.BOLD)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(progressWalkedLine)
+            addView(
+                iconView(R.drawable.ic_map, R.color.tn_primary_dark, 22).apply {
+                    contentDescription = mapDescription
+                },
+                LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(6) },
+            )
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(10))
             minimumHeight = dp(GuideCardLayout.PROGRESS_CARD_HEIGHT_DP)
             background = UiKit.cardBackground(this@GuideActivity, selected = false)
+            contentDescription = mapDescription
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                val selectedUri = RouteCatalog.lastSelectedUri(this@GuideActivity)
+                val route = RouteCatalog.load(this@GuideActivity).firstOrNull { it.uri == selectedUri }
+                val result = route?.let { openRouteInMapApp(this@GuideActivity, it) }
+                    ?: MapOpenResult.FILE_UNREADABLE
+                when (result) {
+                    MapOpenResult.OPENED -> Unit
+                    MapOpenResult.FILE_UNREADABLE -> android.widget.Toast.makeText(
+                        this@GuideActivity,
+                        getString(R.string.saved_route_permission_missing),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                    MapOpenResult.NO_APP -> android.widget.Toast.makeText(
+                        this@GuideActivity,
+                        getString(R.string.map_app_unavailable),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
             addView(heading)
             addView(routeProgressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(4)
