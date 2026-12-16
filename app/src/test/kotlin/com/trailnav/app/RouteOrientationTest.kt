@@ -401,6 +401,7 @@ class RouteOrientationTest {
                 // Direction-unknown arrival diagnostics are startup-specific (classification b), not event parity.
                 "completedTurnAheadIndices" to state.completedTurnAheadIndices,
                 "completedTurnNowIndices" to state.completedTurnNowIndices,
+                "silentlyPassedTurnIndices" to state.silentlyPassedTurnIndices,
                 "consumedElapsedIndices" to state.consumedElapsedIndices,
                 "consumedRemainingThresholds" to state.consumedRemainingThresholds,
                 "pendingRemainingThresholds" to state.pendingRemainingThresholds,

@@ -239,6 +239,240 @@ class TurnGuidanceTest {
         return guide(result.nextState, frameAt(route, 3, 3_000L), config)
     }
 
+    private fun rematchSeed(
+        route: RouteModel,
+        config: GuideConfig,
+        previousProgress: Double,
+        currentProgress: Double,
+        baseState: GuideState = GuideState.initial(route),
+    ): GuideState {
+        val samples = (0..4).map { index ->
+            val progress = currentProgress - 40.0 + index * 10.0
+            StartTrajectorySample(pointAtProgress(route, progress), 1_000L + index * 1_000L, 960.0 + index * 10.0, 1.0)
+        }
+        val previousPoint = pointAtProgress(route, previousProgress)
+        return baseState.copy(
+            hasEnteredRoute = true,
+            lastMatch = MatchResult(0.0, previousProgress, 0, route.toEnu(previousPoint), ProgressDirection.FORWARD),
+            firstMatchProgressMeters = previousProgress,
+            lastTimestamp = 5_000L,
+            sessionStartTimestamp = 0L,
+            direction = ProgressDirection.FORWARD,
+            trajectorySamples = samples,
+            trajectoryWalkedMeters = samples.last().walkedMeters,
+            trajectoryMetersConfig = config.startTrajectoryMeters,
+            trajectoryFrameCount = samples.size,
+            trajectoryStartTimestampMillis = samples.first().timestampMillis,
+            lastTrajectoryTimestampMillis = samples.last().timestampMillis,
+            lastTrajectoryPoint = samples.last().point,
+            lastTrajectorySpeedMps = 1.0,
+            lastTrajectoryAccuracyMeters = 1.0,
+            arrivalBaselineRemainingMeters = route.totalLengthMeters - previousProgress,
+            advanceHighWaterMeters = previousProgress,
+            rematchPending = true,
+            rematchPendingReason = "test-rematch",
+        )
+    }
+
+    private fun threeSameDirectionTurnsRoute(config: GuideConfig): RouteModel {
+        val metersPerDegreeLatitude = 111_195.0
+        val metersPerDegreeLongitude = metersPerDegreeLatitude * cos(Math.toRadians(10.0))
+        val startLat = 10.0
+        val startLon = 20.0
+        val points = listOf(
+            GeoPoint(startLat, startLon),
+            GeoPoint(startLat + 50.0 / metersPerDegreeLatitude, startLon),
+            GeoPoint(startLat + 100.0 / metersPerDegreeLatitude, startLon),
+            GeoPoint(startLat + 100.0 / metersPerDegreeLatitude, startLon + 10.0 / metersPerDegreeLongitude),
+            GeoPoint(startLat + 90.0 / metersPerDegreeLatitude, startLon + 10.0 / metersPerDegreeLongitude),
+            GeoPoint(startLat + 90.0 / metersPerDegreeLatitude, startLon - 40.0 / metersPerDegreeLongitude),
+        )
+        val track = points.joinToString("") { point ->
+            "<trkpt lat=\"" + point.lat + "\" lon=\"" + point.lon + "\"/>"
+        }
+        return RouteModel.fromGpx("<gpx><trk><trkseg>$track</trkseg></trk></gpx>", config)
+    }
+
+    private fun oppositeDirectionTurnsRoute(config: GuideConfig): RouteModel {
+        val metersPerDegreeLatitude = 111_195.0
+        val metersPerDegreeLongitude = metersPerDegreeLatitude * cos(Math.toRadians(10.0))
+        val startLat = 10.0
+        val startLon = 20.0
+        val points = listOf(
+            GeoPoint(startLat, startLon),
+            GeoPoint(startLat + 50.0 / metersPerDegreeLatitude, startLon),
+            GeoPoint(startLat + 100.0 / metersPerDegreeLatitude, startLon),
+            GeoPoint(startLat + 100.0 / metersPerDegreeLatitude, startLon + 10.0 / metersPerDegreeLongitude),
+            GeoPoint(startLat + 150.0 / metersPerDegreeLatitude, startLon + 10.0 / metersPerDegreeLongitude),
+            GeoPoint(startLat + 200.0 / metersPerDegreeLatitude, startLon + 10.0 / metersPerDegreeLongitude),
+        )
+        val track = points.joinToString("") { point ->
+            "<trkpt lat=\"" + point.lat + "\" lon=\"" + point.lon + "\"/>"
+        }
+        return RouteModel.fromGpx("<gpx><trk><trkseg>$track</trkseg></trk></gpx>", config)
+    }
+
+    private fun reverseRematchSeed(route: RouteModel, config: GuideConfig): GuideState {
+        val samples = (0..4).map { index ->
+            val progress = route.totalLengthMeters - 5.0 - index * 10.0
+            StartTrajectorySample(pointAtProgress(route, progress), 1_000L + index * 1_000L, 960.0 + index * 10.0, 1.0)
+        }
+        val previousProgress = route.totalLengthMeters - 5.0
+        return GuideState.initial(route).copy(
+            hasEnteredRoute = true,
+            silentlyPassedTurnIndices = setOf(0),
+            lastMatch = MatchResult(
+                0.0,
+                previousProgress,
+                route.cumulativeMeters.lastIndex - 1,
+                route.toEnu(pointAtProgress(route, previousProgress)),
+                ProgressDirection.FORWARD,
+            ),
+            firstMatchProgressMeters = previousProgress,
+            lastTimestamp = 5_000L,
+            sessionStartTimestamp = 0L,
+            direction = ProgressDirection.FORWARD,
+            trajectorySamples = samples,
+            trajectoryWalkedMeters = samples.last().walkedMeters,
+            trajectoryMetersConfig = config.startTrajectoryMeters,
+            trajectoryFrameCount = samples.size,
+            trajectoryStartTimestampMillis = samples.first().timestampMillis,
+            lastTrajectoryTimestampMillis = samples.last().timestampMillis,
+            lastTrajectoryPoint = samples.last().point,
+            lastTrajectorySpeedMps = 1.0,
+            lastTrajectoryAccuracyMeters = 1.0,
+            arrivalBaselineRemainingMeters = 5.0,
+            advanceHighWaterMeters = previousProgress,
+            rematchPending = true,
+            rematchPendingReason = "test-route-change",
+        )
+    }
+
+    private fun pointAtProgress(route: RouteModel, progress: Double): GeoPoint {
+        val segment = (0 until route.cumulativeMeters.lastIndex).first { progress <= route.cumulativeMeters[it + 1] }
+        val start = route.cumulativeMeters[segment]
+        val span = route.cumulativeMeters[segment + 1] - start
+        val fraction = (progress - start) / span
+        val from = route.sourcePoints[segment]
+        val to = route.sourcePoints[segment + 1]
+        return GeoPoint(
+            from.lat + (to.lat - from.lat) * fraction,
+            from.lon + (to.lon - from.lon) * fraction,
+        )
+    }
+
+    @Test
+    fun sameDirectionTurnAfterSilentRematchPassIsAnnouncedNow() {
+        val config = adjacentTurnsConfig()
+        val route = sameDirectionTurnsRoute(10.0, config)
+        val firstTurn = route.turns.first()
+        val firstTurnIndex = route.turns.indexOf(firstTurn)
+        val currentPoint = pointAtProgress(route, firstTurn.s + 1.0)
+        val rematched = guide(
+            rematchSeed(route, config, firstTurn.s - 30.0, firstTurn.s + 1.0),
+            SensorFrame(6_000L, currentPoint.lat, currentPoint.lon, 5f, 1f, null),
+            config,
+        )
+
+        assertEquals(1, rematched.nextState.systemEvents.count { it.kind == "route.rematched" })
+        assertTrue(firstTurnIndex in rematched.nextState.completedTurnNowIndices)
+        assertTrue(firstTurnIndex in rematched.nextState.completedTurnAheadIndices)
+        assertIs<Guidance.TurnNow>(rematched.guidance)
+        assertEquals(1, (rematched.guidance as Guidance.TurnNow).turnIndex)
+    }
+    @Test
+    fun rematchingAcrossAnAlreadyAnnouncedTurnDoesNotMakeItSilent() {
+        val config = adjacentTurnsConfig()
+        val route = sameDirectionTurnsRoute(10.0, config)
+        var result = guide(GuideState.initial(route), frameAt(route, 0, 0L), config)
+        result = guide(result.nextState, frameAt(route, 1, 1_000L), config)
+        val spokenFirstTurn = guide(result.nextState, frameAt(route, 2, 2_000L), config)
+        assertIs<Guidance.TurnNow>(spokenFirstTurn.guidance)
+
+        val firstTurn = route.turns.first()
+        val currentPoint = pointAtProgress(route, firstTurn.s + 1.0)
+        val rematched = guide(
+            rematchSeed(
+                route,
+                config,
+                firstTurn.s - 30.0,
+                firstTurn.s + 1.0,
+                spokenFirstTurn.nextState,
+            ),
+            SensorFrame(6_000L, currentPoint.lat, currentPoint.lon, 5f, 1f, null),
+            config,
+        )
+
+        assertEquals(1, rematched.nextState.systemEvents.count { it.kind == "route.rematched" })
+        assertTrue(0 !in rematched.nextState.silentlyPassedTurnIndices)
+        assertNull(rematched.guidance)
+        assertEquals("merged-same-direction", rematched.nextState.discardedEvents.last().reason)
+    }
+
+    @Test
+    fun mergedSameDirectionTurnChainRemainsMerged() {
+        val config = adjacentTurnsConfig()
+        val route = threeSameDirectionTurnsRoute(config)
+        assertEquals(3, route.turns.size)
+        assertTrue(kotlin.math.abs((route.turns[1].s - route.turns[0].s) - 10.0) < 2.0)
+        assertTrue(kotlin.math.abs((route.turns[2].s - route.turns[1].s) - 10.0) < 2.0)
+
+        var result = guide(GuideState.initial(route), frameAt(route, 0, 0L), config)
+        result = guide(result.nextState, frameAt(route, 1, 1_000L), config)
+        assertIs<Guidance.TurnAhead>(result.guidance)
+        result = guide(result.nextState, frameAt(route, 2, 2_000L), config)
+        assertIs<Guidance.TurnNow>(result.guidance)
+        result = guide(result.nextState, frameAt(route, 3, 3_000L), config)
+        assertNull(result.guidance)
+        assertEquals("merged-same-direction", result.nextState.discardedEvents.last().reason)
+        result = guide(result.nextState, frameAt(route, 4, 4_000L), config)
+        assertNull(result.guidance)
+        val mergedIndices = result.nextState.discardedEvents
+            .filter { it.event == "TURN_NOW" && it.reason == "merged-same-direction" }
+            .map { it.threshold }
+        assertEquals(listOf("1", "2"), mergedIndices)
+    }
+
+    @Test
+    fun mergeKeepsTheSixtyMeterBoundaryAndOppositeDirectionTurn() {
+        val config = adjacentTurnsConfig()
+        val belowBoundary = sameDirectionTurnsRoute(59.9, config)
+        val belowGap = belowBoundary.turns[1].s - belowBoundary.turns[0].s
+        assertTrue(belowGap < config.turnMergeGapMeters, "below-gap=$belowGap")
+        assertNull(sameDirectionSecondTurnNow(belowBoundary, config).guidance)
+
+        val atBoundary = sameDirectionTurnsRoute(60.0, config)
+        val boundaryGap = atBoundary.turns[1].s - atBoundary.turns[0].s
+        assertTrue(boundaryGap >= config.turnMergeGapMeters, "boundary-gap=$boundaryGap")
+        assertIs<Guidance.TurnNow>(sameDirectionSecondTurnNow(atBoundary, config).guidance)
+
+        val opposite = oppositeDirectionTurnsRoute(config)
+        assertEquals(Side.RIGHT, opposite.turns[0].side)
+        assertEquals(Side.LEFT, opposite.turns[1].side)
+        assertTrue(opposite.turns[1].s - opposite.turns[0].s < config.turnMergeGapMeters)
+        var result = guide(GuideState.initial(opposite), frameAt(opposite, 0, 0L), config)
+        result = guide(result.nextState, frameAt(opposite, 1, 1_000L), config)
+        result = guide(result.nextState, frameAt(opposite, 2, 2_000L), config)
+        assertIs<Guidance.TurnNow>(guide(result.nextState, frameAt(opposite, 3, 3_000L), config).guidance)
+    }
+
+    @Test
+    fun changedRouteClearsSilentTurnIndices() {
+        val config = adjacentTurnsConfig().copy(directionSwitchDistanceMeters = 30.0)
+        val route = sameDirectionTurnsRoute(10.0, config)
+        val currentProgress = route.totalLengthMeters - 45.0
+        val currentPoint = pointAtProgress(route, currentProgress)
+        val changed = guide(
+            reverseRematchSeed(route, config),
+            SensorFrame(6_000L, currentPoint.lat, currentPoint.lon, 5f, 1f, null),
+            config,
+        )
+
+        assertEquals(1, changed.nextState.systemEvents.count { it.kind == "route.rematched" })
+        assertEquals(1, changed.nextState.systemEvents.count { it.kind == "direction.switched" })
+        assertTrue(changed.nextState.routeReversed)
+        assertTrue(changed.nextState.silentlyPassedTurnIndices.isEmpty())
+    }
     @Test
     fun adjacentTurnsWithinMergeGapSuppressTheSecondAheadButNotTheSecondNow() {
         val config = adjacentTurnsConfig()

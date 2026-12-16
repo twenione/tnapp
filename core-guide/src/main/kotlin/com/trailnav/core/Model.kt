@@ -442,6 +442,7 @@ data class GuideState(
     val arrived: Boolean = false,
     val completedTurnAheadIndices: Set<Int> = emptySet(),
     val completedTurnNowIndices: Set<Int> = emptySet(),
+    val silentlyPassedTurnIndices: Set<Int> = emptySet(),
     val consumedMilestoneIndices: Set<Int> = emptySet(),
     val consumedRemainingThresholds: Set<Double> = emptySet(),
     val pendingRemainingThresholds: Set<Double> = emptySet(),
