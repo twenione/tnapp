@@ -916,6 +916,12 @@ private fun recordRematchJumps(
         discardedSlopePeaks += DiscardedSlopePeak(index, peak.s, newProgress, "none", "jump")
     }
     val passedTurns = newRoute.turns.indices.filter { newRoute.turns[it].s < newProgress }
+    val previouslyCompletedTurns = if (routeChanged) {
+        emptySet()
+    } else {
+        state.completedTurnAheadIndices + state.completedTurnNowIndices
+    }
+    val silentlyPassedTurns = passedTurns.filter { it !in previouslyCompletedTurns }.toSet()
     val consumedRemaining = remainingBefore + skippedRemaining
     val consumedWaypoints = waypointsBefore + newRoute.waypoints.indices.filter { newRoute.waypoints[it].s <= newProgress }
     val consumedSlopes = slopesBefore + newRoute.peaks.indices.filter { newRoute.peaks[it].s <= newProgress }
@@ -932,6 +938,8 @@ private fun recordRematchJumps(
         discardedEvents = discardedEvents,
         completedTurnAheadIndices = (if (routeChanged) emptySet() else state.completedTurnAheadIndices) + passedTurns,
         completedTurnNowIndices = (if (routeChanged) emptySet() else state.completedTurnNowIndices) + passedTurns,
+        silentlyPassedTurnIndices =
+            (if (routeChanged) emptySet() else state.silentlyPassedTurnIndices) + silentlyPassedTurns,
         firstMatchProgressMeters = newProgress,
         elevationBand = null,
     )
@@ -1877,7 +1885,8 @@ private fun evaluateTurnGuidance(
                 !turn.isTurnaround &&
                 previousTurn.side == turn.side &&
                 turn.s - previousTurn.s < config.turnMergeGapMeters &&
-                index - 1 in next.completedTurnNowIndices
+                index - 1 in next.completedTurnNowIndices &&
+                index - 1 !in next.silentlyPassedTurnIndices
         if (mergeSameDirectionNow) {
             return TurnEvaluation(
                 next.copy(
