@@ -41,6 +41,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.graphics.Typeface
+import com.trailnav.core.Compass8
 import kotlin.math.roundToInt
 
 internal class GuideActivity : AppCompatActivity() {
@@ -72,6 +73,9 @@ internal class GuideActivity : AppCompatActivity() {
     private var lastApproachDistanceMeters: Double? = null
     private var lastApproachBearingDegrees: Double? = null
     private var lastStatusReturnAvailable = false
+    private var lastReturnCompassStatus = ReturnCompassStatus()
+    private var returnCompassSheet: ReturnCompassSheet? = null
+    private var restoreReturnCompassSheet = false
     private var lastStatusArrived = false
     private var lastStatusArrivedAtStart = false
     private var lastStatusElapsedMillis: Long? = null
@@ -140,6 +144,30 @@ internal class GuideActivity : AppCompatActivity() {
                         TrailForegroundService.EXTRA_STATUS_RETURN_AVAILABLE,
                         false,
                     )
+                    lastReturnCompassStatus = ReturnCompassStatus(
+                        returnAvailable = lastStatusReturnAvailable,
+                        bearingDegrees = intent.getDoubleExtra(
+                            TrailForegroundService.EXTRA_STATUS_RETURN_GUIDE_BEARING_DEGREES,
+                            Double.NaN,
+                        ).takeIf(Double::isFinite),
+                        straightMeters = intent.getIntExtra(
+                            TrailForegroundService.EXTRA_STATUS_RETURN_GUIDE_STRAIGHT_METERS,
+                            -1,
+                        ).takeIf { it >= 0 },
+                        compass = intent.getStringExtra(TrailForegroundService.EXTRA_STATUS_RETURN_GUIDE_COMPASS)
+                            ?.let { name -> Compass8.values().firstOrNull { it.name == name } },
+                        declinationDegrees = intent.getDoubleExtra(
+                            TrailForegroundService.EXTRA_STATUS_MAGNETIC_DECLINATION_DEGREES,
+                            Double.NaN,
+                        ).takeIf(Double::isFinite),
+                    )
+                    if (!lastStatusReturnAvailable) {
+                        restoreReturnCompassSheet = false
+                        returnCompassSheet?.dismiss()
+                    } else {
+                        returnCompassSheet?.update(lastReturnCompassStatus)
+                        if (restoreReturnCompassSheet) openReturnCompassSheet()
+                    }
                     lastStatusArrived = intent.getBooleanExtra(TrailForegroundService.EXTRA_STATUS_ARRIVED, false)
                     lastStatusArrivedAtStart = intent.getBooleanExtra(
                         TrailForegroundService.EXTRA_STATUS_ARRIVED_AT_START,
@@ -163,6 +191,7 @@ internal class GuideActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        restoreReturnCompassSheet = savedInstanceState?.getBoolean(STATE_RETURN_COMPASS_SHEET_OPEN) == true
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setVolumeControlStream(AudioManager.STREAM_MUSIC)
 
@@ -310,14 +339,24 @@ internal class GuideActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        returnCompassSheet?.onHostStop()
         unregisterReceiver(serviceReceiver)
         super.onStop()
     }
 
     override fun onDestroy() {
+        returnCompassSheet?.onHostDestroy()
         soundCheckDialog?.dismiss()
         soundCheckDialog = null
         super.onDestroy()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(
+            STATE_RETURN_COMPASS_SHEET_OPEN,
+            restoreReturnCompassSheet || returnCompassSheet?.isShowing == true,
+        )
+        super.onSaveInstanceState(outState)
     }
 
     private fun applyServiceState(state: String) {
@@ -335,6 +374,9 @@ internal class GuideActivity : AppCompatActivity() {
             lastApproachDistanceMeters = null
             lastApproachBearingDegrees = null
             lastStatusReturnAvailable = false
+            lastReturnCompassStatus = ReturnCompassStatus()
+            restoreReturnCompassSheet = false
+            returnCompassSheet?.dismiss()
             lastStatusArrived = false
             lastStatusArrivedAtStart = false
             lastStatusElapsedMillis = null
@@ -349,6 +391,9 @@ internal class GuideActivity : AppCompatActivity() {
             lastStatusArrivedAtStart = false
             lastStatusElapsedMillis = null
             lastStatusReturnAvailable = false
+            lastReturnCompassStatus = ReturnCompassStatus()
+            restoreReturnCompassSheet = false
+            returnCompassSheet?.dismiss()
             lastSpokenText = null
             renderLastSpokenText()
             renderGuideStatus()
@@ -899,7 +944,20 @@ internal class GuideActivity : AppCompatActivity() {
         setCompoundDrawablesRelative(iconDrawable(R.drawable.ic_undo, R.color.tn_surface, 20), null, null, null)
         contentDescription = getString(R.string.guide_return_button_accessibility)
         minimumHeight = dp(72)
-        setOnClickListener { sendServiceAction(TrailForegroundService.ACTION_RETURN_GUIDANCE) }
+        setOnClickListener {
+            sendServiceAction(TrailForegroundService.ACTION_RETURN_GUIDANCE)
+            openReturnCompassSheet()
+        }
+    }
+
+    private fun openReturnCompassSheet() {
+        if (returnCompassSheet != null || !lastReturnCompassStatus.canOpen) return
+        restoreReturnCompassSheet = false
+        returnCompassSheet = ReturnCompassSheet(
+            activity = this,
+            initialStatus = lastReturnCompassStatus,
+            onDismissed = { returnCompassSheet = null },
+        ).also(ReturnCompassSheet::show)
     }
 
     private fun createLastSpokenPanel(): LinearLayout {
@@ -1216,6 +1274,7 @@ internal class GuideActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_START_WITH_PREPARING = "guide_start_with_preparing"
+        private const val STATE_RETURN_COMPASS_SHEET_OPEN = "return_compass_sheet_open"
         private const val CONTROL_BUTTON_ICON_DP = 24
         private const val CONTROL_BUTTON_ICON_GAP_DP = 6
         private const val CONTROL_BUTTON_MIN_TEXT_SP = 12

@@ -2284,7 +2284,8 @@ private fun calculateReturnGuidance(state: GuideState, config: GuideConfig): Gui
     val currentEnu = state.route.toEnu(current)
     val straightDistance = RouteMath.distance(currentEnu, currentMatch.projectedPoint)
     val straightMeters = roundReturnMeters(straightDistance)
-    val compass = compass8(bearingDegrees(currentEnu, currentMatch.projectedPoint))
+    val bearingToRouteDegrees = bearingDegrees(currentEnu, currentMatch.projectedPoint)
+    val compass = compass8(bearingToRouteDegrees)
 
     val backtrackMeters = if (
         state.returnAnchor != null && !state.returnTrajectoryTruncated &&
@@ -2298,7 +2299,7 @@ private fun calculateReturnGuidance(state: GuideState, config: GuideConfig): Gui
         if (path.size >= 2) roundReturnMeters(returnTrajectoryLength(state.route, path)) else null
     } else null
 
-    val guidance = Guidance.ReturnGuide(backtrackMeters, straightMeters, compass)
+    val guidance = Guidance.ReturnGuide(backtrackMeters, straightMeters, compass, bearingToRouteDegrees)
     val details = mapOf(
         "A_present" to (backtrackMeters != null).toString(),
         "N" to (backtrackMeters?.toString() ?: "none"),

@@ -1,5 +1,6 @@
 package com.trailnav.app
 
+import com.trailnav.core.Compass8
 import com.trailnav.core.GuideResult
 import com.trailnav.core.ProgressDirection
 import com.trailnav.core.TargetKind
@@ -31,6 +32,10 @@ internal data class GuideStatusValues(
     val approachDistanceMeters: Double? = null,
     val approachBearingDegrees: Double? = null,
     val returnAvailable: Boolean = false,
+    val returnGuideBearingDegrees: Double? = null,
+    val returnGuideStraightMeters: Int? = null,
+    val returnGuideCompass: Compass8? = null,
+    val magneticDeclinationDegrees: Double? = null,
     val arrived: Boolean = false,
     val arrivedAtStart: Boolean = false,
     val elapsedMillis: Long? = null,

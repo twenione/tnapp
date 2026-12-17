@@ -15,6 +15,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.GeomagneticField
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -122,6 +123,7 @@ class TrailForegroundService : Service() {
             ACTION_QUERY_SERVICE_STATE -> {
                 if (!sessionStarted) NavigationPreferences.setState(this, NavigationPreferences.STATE_IDLE)
                 publishServiceState()
+                publishLastGuideStatus()
                 if (sessionStarted) publishLastSpokenText()
                 if (!sessionStarted) stopSelfResult(startId)
                 return START_NOT_STICKY
@@ -664,7 +666,7 @@ class TrailForegroundService : Service() {
         if (decision.startupJustResolved) enqueueVoice(getString(R.string.service_voice_starting), source = "system")
         val ribbon = calculateRouteRibbon(location, decision)
         if (ribbon != null) lastRibbonState = ribbon
-        publishGuideStatus(decision.result, location.timestampMillis)
+        publishGuideStatus(decision.result, location.timestampMillis, location)
         publishRouteProgress(nextState)
         if (ribbon != null) publishRouteRibbon(ribbon)
         val guidance = decision.result.guidance
@@ -862,7 +864,7 @@ class TrailForegroundService : Service() {
         return RouteRibbonCalculator.calculate(location, decision.result, route, config, target)
     }
 
-    private fun publishGuideStatus(result: GuideResult, arrivalTimestampMillis: Long) {
+    private fun publishGuideStatus(result: GuideResult, arrivalTimestampMillis: Long, location: TrailLocation) {
         val nextState = result.nextState
         if (nextState.arrived && !arrivalObserved) {
             arrivalObserved = true
@@ -878,6 +880,12 @@ class TrailForegroundService : Service() {
             waiting = waiting,
             latestMeters = distanceMeters,
         )
+        val returnGuide = if (nextState.returnButtonActive) {
+            currentGuideConfig?.let { Engine.returnGuidance(nextState, it)?.guidance as? Guidance.ReturnGuide }
+        } else {
+            null
+        }
+        val magneticDeclinationDegrees = magneticDeclinationDegrees(location)
         val values = GuideStatusValues(
             ribbon = lastRibbonState,
             waiting = waiting,
@@ -887,26 +895,55 @@ class TrailForegroundService : Service() {
             approachDistanceMeters = nextState.lastMatch?.distanceMeters,
             approachBearingDegrees = lastApproachBearingDegrees,
             returnAvailable = nextState.returnButtonActive,
+            returnGuideBearingDegrees = returnGuide?.bearingDegrees,
+            returnGuideStraightMeters = returnGuide?.straightMeters,
+            returnGuideCompass = returnGuide?.compass,
+            magneticDeclinationDegrees = magneticDeclinationDegrees,
             arrived = nextState.arrived,
             arrivedAtStart = nextState.arrived && nextState.route.roundTripTurnaroundMeters != null,
             elapsedMillis = firstArrivalElapsedMillis.takeIf { nextState.arrived },
         )
         lastGuideStatus = values
         statusBroadcastSeen = true
+        publishGuideStatusValues(values, distanceMeters)
+    }
+
+    private fun publishLastGuideStatus() {
+        lastGuideStatus?.let { values ->
+            publishGuideStatusValues(values, values.waitingDistanceMeters)
+        }
+    }
+
+    private fun publishGuideStatusValues(values: GuideStatusValues, waitingDistanceMeters: Double?) {
         sendBroadcast(
             Intent(ACTION_GUIDE_STATUS_UPDATE)
                 .setPackage(packageName)
-                .putExtra(EXTRA_STATUS_WAITING, waiting)
-                .putExtra(EXTRA_STATUS_WAITING_DISTANCE_METERS, distanceMeters ?: -1.0)
+                .putExtra(EXTRA_STATUS_WAITING, values.waiting)
+                .putExtra(EXTRA_STATUS_WAITING_DISTANCE_METERS, waitingDistanceMeters ?: -1.0)
                 .putExtra(EXTRA_STATUS_ENTERED_ROUTE, values.enteredRoute)
                 .putExtra(EXTRA_STATUS_APPROACH_DISTANCE_METERS, values.approachDistanceMeters ?: -1.0)
                 .putExtra(EXTRA_STATUS_APPROACH_BEARING_DEGREES, values.approachBearingDegrees ?: Double.NaN)
                 .putExtra(EXTRA_STATUS_STARTUP_PENDING, values.startupPending)
                 .putExtra(EXTRA_STATUS_RETURN_AVAILABLE, values.returnAvailable)
+                .putExtra(EXTRA_STATUS_RETURN_GUIDE_BEARING_DEGREES, values.returnGuideBearingDegrees ?: Double.NaN)
+                .putExtra(EXTRA_STATUS_RETURN_GUIDE_STRAIGHT_METERS, values.returnGuideStraightMeters ?: -1)
+                .putExtra(EXTRA_STATUS_RETURN_GUIDE_COMPASS, values.returnGuideCompass?.name)
+                .putExtra(EXTRA_STATUS_MAGNETIC_DECLINATION_DEGREES, values.magneticDeclinationDegrees ?: Double.NaN)
                 .putExtra(EXTRA_STATUS_ARRIVED, values.arrived)
                 .putExtra(EXTRA_STATUS_ARRIVED_AT_START, values.arrivedAtStart)
                 .putExtra(EXTRA_STATUS_ELAPSED_MILLIS, values.elapsedMillis ?: -1L),
         )
+    }
+
+    private fun magneticDeclinationDegrees(location: TrailLocation): Double? {
+        if (!location.latitude.isFinite() || location.latitude !in -90.0..90.0) return null
+        if (!location.longitude.isFinite() || location.longitude !in -180.0..180.0) return null
+        return GeomagneticField(
+            location.latitude.toFloat(),
+            location.longitude.toFloat(),
+            0f,
+            location.timestampMillis,
+        ).declination.toDouble().takeIf(Double::isFinite)
     }
 
     private fun publishRouteProgress(state: GuideState?) {
@@ -1315,6 +1352,10 @@ class TrailForegroundService : Service() {
         const val EXTRA_STATUS_APPROACH_BEARING_DEGREES = "guide_status_approach_bearing_degrees"
         const val EXTRA_STATUS_STARTUP_PENDING = "guide_status_startup_pending"
         const val EXTRA_STATUS_RETURN_AVAILABLE = "guide_status_return_available"
+        const val EXTRA_STATUS_RETURN_GUIDE_BEARING_DEGREES = "guide_status_return_bearing_degrees"
+        const val EXTRA_STATUS_RETURN_GUIDE_STRAIGHT_METERS = "guide_status_return_straight_meters"
+        const val EXTRA_STATUS_RETURN_GUIDE_COMPASS = "guide_status_return_compass"
+        const val EXTRA_STATUS_MAGNETIC_DECLINATION_DEGREES = "guide_status_magnetic_declination_degrees"
         const val EXTRA_STATUS_ARRIVED = "guide_status_arrived"
         const val EXTRA_STATUS_ARRIVED_AT_START = "guide_status_arrived_at_start"
         const val EXTRA_STATUS_ELAPSED_MILLIS = "guide_status_elapsed_millis"
