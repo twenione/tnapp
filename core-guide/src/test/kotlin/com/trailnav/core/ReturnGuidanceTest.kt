@@ -38,6 +38,31 @@ class ReturnGuidanceTest {
     }
 
     @Test
+    fun returnGuideExposesUnroundedTrueBearingWithoutChangingReasonDetails() {
+        val cases = listOf(
+            0.0 to Compass8.N,
+            22.0 to Compass8.N,
+            90.0 to Compass8.E,
+            225.0 to Compass8.SW,
+        )
+        for ((bearing, expectedCompass) in cases) {
+            val radians = Math.toRadians(bearing)
+            val route = routeAlong(
+                localPoint(0.0, 0.0),
+                localPoint(cos(radians) * 1_000.0, -sin(radians) * 1_000.0),
+            )
+            val user = localPoint(-sin(radians) * 100.0, -cos(radians) * 100.0)
+            val config = config()
+            val state = offRouteState(route, user, 100_000L, config)
+            val result = assertNotNull(Engine.returnGuidance(state, config))
+            val guide = assertIs<Guidance.ReturnGuide>(result.guidance)
+            assertEquals(bearing, guide.bearingDegrees!!, absoluteTolerance = 0.5)
+            assertEquals(expectedCompass, guide.compass)
+            assertEquals(setOf("A_present", "N", "M", "compass", "off_route_m"), result.reason.details.keys)
+        }
+    }
+
+    @Test
     fun straightDistanceUsesTenMeterRoundingAndTenMeterFloor() {
         val cases = listOf(184.0 to 180, 185.0 to 190, 3.0 to 10)
         for ((distance, expected) in cases) {

@@ -28,7 +28,12 @@ data class Reason(
 sealed class Guidance {
     data class OffRoute(val distance: Double, val direction: String, val returnHint: Boolean = false) : Guidance()
     object ReturnHint : Guidance()
-    data class ReturnGuide(val backtrackMeters: Int?, val straightMeters: Int, val compass: Compass8) : Guidance()
+    data class ReturnGuide(
+        val backtrackMeters: Int?,
+        val straightMeters: Int,
+        val compass: Compass8,
+        val bearingDegrees: Double? = null,
+    ) : Guidance()
     data class Approach(val distanceMeters: Double, val bearingDegrees: Double) : Guidance()
     data class WaitingStart(val distanceMeters: Double) : Guidance()
     data class TurnAhead(val distance: Double, val side: Side, val turnIndex: Int) : Guidance()
